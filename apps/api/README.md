@@ -1,98 +1,93 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# apps/api — бэкенд Hayverse
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS 11 на Bun: TypeORM + PostgreSQL, Redis + BullMQ для асинхронных AI-джоб, медиа в
+S3-совместимом хранилище (Cloudflare R2 на проде, S3Mock локально). Устройство модулей и
+конвенции — в [AGENTS.md](AGENTS.md).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+`apps/api` — самостоятельный Bun-проект (свой `bun.lock`, свой `node_modules`), он **не**
+входит в npm workspaces корня. Все команды ниже — из `apps/api/`.
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Запуск
 
 ```bash
-$ bun install
+docker compose up -d           # Postgres 18 (порт 5433), Redis 8 (6379), S3Mock (9090)
+cp .env.example .env.local     # значения по умолчанию указывают на docker compose
+bun install
+bun run migration:run
+bun run start:dev              # http://localhost:4175
 ```
 
-## Compile and run the project
+- Swagger UI — `http://localhost:4175/api`, OpenAPI JSON — `/api-json`.
+- Health-check — `GET /health`.
+- Защищённые роуты требуют `Authorization: Bearer <JWT>`; токен выдают `POST /auth/signup` и
+  `POST /auth/login` (в Swagger — кнопка **Authorize**).
+
+## Переменные окружения
+
+Полный список с комментариями — [`.env.example`](.env.example); проверка при старте —
+`src/config/env.validation.ts` (без обязательных переменных сервер не поднимется).
+
+| Переменная                                                                                     | Обязательна | Назначение                                                                  |
+| ---------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                                                 | да          | PostgreSQL                                                                  |
+| `REDIS_URL`                                                                                    | да          | Redis (очередь BullMQ)                                                      |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` | да          | хранилище медиа                                                             |
+| `R2_ENDPOINT`                                                                                  | нет         | только локально — адрес S3Mock; на проде не задаётся                        |
+| `JWT_SECRET`, `JWT_EXPIRES_IN`                                                                 | да          | подпись JWT                                                                 |
+| `CORS_ORIGINS`                                                                                 | нет         | через запятую; по умолчанию `localhost:4174` + прод-домен Vercel            |
+| `GEMINI_KEY`                                                                                   | нет         | без ключа Gemini-роуты отвечают `501`                                       |
+| `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET`, `PINTEREST_REDIRECT_URI`                     | нет         | без них Pinterest-роуты отвечают `501`                                      |
+| `APP_URL`                                                                                      | нет         | куда OAuth-колбэк Pinterest возвращает попап; по умолчанию `localhost:4174` |
+
+В `.env.local` — только локальные значения. Прод-значения живут в переменных сервиса на
+Railway; миграции, запущенные отсюда, идут в ту БД, что указана в `.env.local`.
+
+## Миграции
+
+TypeORM, схема никогда не синхронизируется автоматически (`synchronize: false`).
 
 ```bash
-# development
-$ bun run start
-
-# watch mode
-$ bun run start:dev
-
-# production mode
-$ bun run start:prod
+bun run migration:generate src/database/migrations/<ИмяМиграции>   # diff сущностей против БД
+bun run migration:run
+bun run migration:revert
 ```
 
-## Run tests
+На прод миграции применяются **автоматически**: у сервиса на Railway задан Pre-deploy Command
+`bun run migration:run` — он выполняется в новом образе с прод-переменными до того, как новая
+версия начнёт принимать трафик. Упала миграция — деплой отменяется, старая версия продолжает
+работать. Руками к прод-БД подключаться не нужно.
+
+Правила:
+
+- **Только обратно совместимые изменения за один деплой** — пока новая версия выкатывается,
+  старая ещё работает с той же БД. Новые колонки — nullable или с default. Переименование или
+  удаление — в два PR: сначала добавить новое и перенести данные, следующим PR убрать старое.
+- **Применённую миграцию не редактировать** — только новая миграция поверх.
+- **Читать сгенерированный SQL** перед коммитом — генератор иногда добавляет лишнее.
+- **Проверить локально** цикл `migration:run` → `migration:revert` → `migration:run`.
+- **Перед разрушающей миграцией** (удаление колонок/таблиц/данных) — убедиться, что есть свежий
+  бэкап прод-БД.
+
+## Тесты и проверки
 
 ```bash
-# unit tests
-$ bun run test
-
-# e2e tests
-$ bun run test:e2e
-
-# test coverage
-$ bun run test:cov
+bun run test        # unit (jest, *.spec.ts в src/)
+bun run test:e2e    # e2e (test/*.e2e-spec.ts) — поднимают AppModule, нужен docker compose
+bun run typecheck
+bun run lint        # eslint --fix
+bun run build
 ```
 
-## Deployment
+CI запускает `typecheck`, eslint, `build` и `test` — см. [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Деплой
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Railway, Docker-образ из [`Dockerfile`](Dockerfile) (`oven/bun:1`). **Автодеплоя нет**: после
+merge изменений в `main` мейнтейнер с доступом к Railway вручную запускает из `apps/api/`:
 
 ```bash
-$ bun install -g @nestjs/mau
-$ mau deploy
+railway up
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Миграции из PR применятся сами на этапе pre-deploy (см. [Миграции](#миграции)). Агенты и CI прод
+не трогают.

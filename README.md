@@ -1,63 +1,108 @@
-# Open Universe (Hayverse)
+# Hayverse (Open Universe)
 
 Нодовая среда открытой киновселенной армянского мира — UGC-платформа «Weavy × Git».
-Пользователи собирают сцены из нод-объектов (персонаж, локация, одежда армянских
-дизайнеров, здание, мебель, искусство, транспорт, музыка, сценарий, раскадровка),
-а версии канонизируются через git-подобный процесс (форк → pull-request →
-модерация → merge в канон); непринятое живёт в мультивселенной. Из сцен
-собирается фильм, который можно смотреть с живыми регуляторами или в любой момент
-переключить в игру.
+Пользователь собирает сцену из нод-объектов (персонаж, локация, одежда, здание, мебель,
+искусство, транспорт, музыка, сценарий, раскадровка), генерирует по ним картинки, видео, текст и
+музыку AI-моделями и монтирует сцены на таймлайне. Версии вселенной задуманы как git-процесс
+(форк → PR → модерация → merge в канон, непринятое живёт в мультивселенной) — это ещё в планах.
 
-> Это самостоятельный проект, не связанный с PROUN-игрой.
+Что умеет приложение сейчас — [docs/features.md](docs/features.md); концепция —
+[docs/DESIGN.md](docs/DESIGN.md).
 
-## Приложение (PWA) — `app/`
+## Стек
 
-Устанавливаемая нодовая студия (offline-capable PWA, service worker + manifest):
+| Часть         | Технологии                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`    | Next.js 16 (App Router), React 19, TypeScript, React Flow (`@xyflow/react`), CSS Modules, zod + react-hook-form     |
+| `apps/api`    | NestJS 11 на Bun, TypeORM + PostgreSQL 18, Redis 8 + BullMQ, S3-совместимое хранилище (Cloudflare R2), Swagger      |
+| `packages/*`  | `@hayverse/shared` (общие enum'ы), `@hayverse/api-client` (типизированный клиент к `apps/api`)                      |
+| AI-провайдеры | Google Gemini (текст, vision, Imagen, Veo, Nano Banana, Lyria) через `apps/api`; Higgsfield — не подключён, отложен |
+| Хостинг       | Vercel (`apps/web`), Railway (`apps/api` + Postgres + Redis), Cloudflare R2 (медиа)                                 |
 
-- **Нодовый редактор** с типизированными портами — выход ноды соединяется только
-  со совместимым входом (Image / Video / Text / Audio).
-- **Ноды Higgsfield AI:** Soul (генерация кадра), Motion (камера-мув), Speak
-  (липсинк) — + Pinterest, текст, выходная сцена.
-- **Pinterest-нода:** подключается к доске, выбираемой в выпадающем списке, и
-  отдаёт пины как референсы.
-- **Мультиплеер-разработка:** каждый регистрируется, создаёт персонажа, выбирает
-  сторону и роль по сценарию. **В финальной сцене в кадр выходят все разработчики**
-  вместе с вымышленными персонажами.
-- **Генеративный плеер** сцен встроен в инспектор.
+## Структура репозитория
 
-API работают в **mock-режиме без ключей** (демо-результаты) и переключаются в
-боевой режим, когда в Настройках введён ключ Higgsfield / токен Pinterest (ключи
-хранятся только в браузере). ⚠️ Эндпоинты Higgsfield в адаптере иллюстративны —
-выровнять по реальной документации перед боевым запуском.
+```
+apps/web/              — фронтенд (Next.js), npm workspace
+apps/api/              — бэкенд (NestJS на Bun), отдельный Bun-проект вне npm workspaces
+packages/shared/       — @hayverse/shared: enum'ы, общие для web и api
+packages/api-client/   — @hayverse/api-client: единственный способ web ходить в api
+docs/                  — концепция, решения, статус бэкенда, гид по фичам
+.github/               — CI, CODEOWNERS, шаблон PR
+```
 
-Запуск: `python -m http.server 4174` в корне проекта, открыть
-`http://localhost:4174/app/index.html` (или открыть `app/index.html` напрямую).
+## Быстрый старт
 
-## Прототипы
+Нужны: **Node.js 24** + npm, **Bun 1.4+**, **Docker Desktop** (запущенный).
 
-Ранние автономные HTML-прототипы (без сборки, тема светлая/тёмная):
+**1. Инфраструктура и API** — Postgres, Redis и S3Mock (локальная замена R2) поднимаются в
+Docker, прод не затрагивается:
 
-| Файл                                                                                           | Что демонстрирует                                                                         |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [`prototypes/index.html`](prototypes/index.html)                                               | Сшитый экран: граф слева → плеер справа, изменение узла мгновенно перерисовывает кадр.    |
-| [`prototypes/prototype-1-node-editor.html`](prototypes/prototype-1-node-editor.html)           | Нодовый редактор: граф, инспектор, Канон/Мультивселенная, очередь pull-request, таймлайн. |
-| [`prototypes/prototype-2-film-game-player.html`](prototypes/prototype-2-film-game-player.html) | Плеер «фильм ↔ игра»: живые регуляторы и вход в игру с любого таймкода.                   |
+```bash
+cd apps/api
+docker compose up -d
+cp .env.example .env.local     # значения по умолчанию уже указывают на docker compose
+bun install                    # только внутри apps/api, не из корня
+bun run migration:run
+bun run start:dev              # http://localhost:4175, Swagger — http://localhost:4175/api
+```
+
+Проверка: `curl http://localhost:4175/health`.
+
+**2. Фронтенд** — во втором терминале, из корня репозитория:
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+npm install                    # заодно собирает packages/shared и packages/api-client
+npm run dev                    # http://localhost:4174
+```
+
+Аккаунт заводится через регистрацию в самом приложении (локальная БД пустая, кроме
+стартовых пресетов из миграций).
+
+**Необязательные ключи** — без них приложение работает, соответствующие функции отвечают
+ошибкой `501`:
+
+- `GEMINI_KEY` в `apps/api/.env.local` — генерация через Gemini;
+- `PINTEREST_*` в `apps/api/.env.local` — Pinterest-нода;
+- `NEXT_PUBLIC_MAPBOX_TOKEN` в `apps/web/.env.local` — спутниковые тайлы на глобусе.
+
+Остановить инфраструктуру — `docker compose down` в `apps/api` (данные сохраняются в
+Docker-томах; `docker compose down -v` удаляет и их).
+
+## Основные команды
+
+Из корня (делегируются в `apps/web`, кроме `lint`/`format`, которые идут по всему репозиторию):
+
+| Команда             | Что делает                            |
+| ------------------- | ------------------------------------- |
+| `npm run dev`       | dev-сервер фронтенда на порту 4174    |
+| `npm run build`     | production-сборка `apps/web`          |
+| `npm run typecheck` | `tsc` для `apps/web`                  |
+| `npm run lint`      | ESLint по репозиторию                 |
+| `npm run format`    | Prettier по репозиторию               |
+| `npm run knip`      | поиск неиспользуемых файлов/экспортов |
+
+Команды бэкенда (`start:dev`, миграции, тесты) — в [apps/api/README.md](apps/api/README.md).
+
+## Деплой
+
+- **`apps/web`** → Vercel, автоматически при push в `main` (то есть после merge PR).
+- **`apps/api`** → Railway, **без автодеплоя**: после merge мейнтейнер вручную запускает
+  `railway up` из `apps/api/`. Миграции БД применяются автоматически перед запуском новой версии.
+
+Прямого push в `main` нет — только через PR, см. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Документация
 
-- [docs/DESIGN.md](docs/DESIGN.md) — концепция, план интеграции AI-провайдеров
-  (OpenAI / Google AI Studio / Higgsfield / Seedance / Runway за единым
-  capability-Gateway) и полный каталог нод (внутренние / внешние / гибридные).
-
-## Структура
-
-```
-app/               — устанавливаемое PWA-приложение (нодовая студия)
-prototypes/        — кликабельные HTML-прототипы
-docs/DESIGN.md     — дизайн-спека, план интеграции AI, каталог нод
-.claude/           — конфиг превью Claude Code (launch.json)
-```
-
----
-
-🤖 Сделано с [Claude Code](https://claude.com/claude-code)
+| Файл                                                   | О чём                                                |
+| ------------------------------------------------------ | ---------------------------------------------------- |
+| [CONTRIBUTING.md](CONTRIBUTING.md)                     | ветки, коммиты, PR, CI, какие доки обновлять         |
+| [AGENTS.md](AGENTS.md)                                 | конвенции репозитория для разработчиков и AI-агентов |
+| [apps/web/AGENTS.md](apps/web/AGENTS.md)               | устройство фронтенда и карта переиспользуемого кода  |
+| [apps/api/AGENTS.md](apps/api/AGENTS.md)               | устройство бэкенда, модули, как добавить эндпоинт    |
+| [docs/features.md](docs/features.md)                   | пользовательский гид: что видно и что можно сделать  |
+| [docs/DESIGN.md](docs/DESIGN.md)                       | концепция продукта и каталог нод                     |
+| [docs/DECISIONS.md](docs/DECISIONS.md)                 | лог архитектурных решений — «почему так»             |
+| [docs/backend-bootstrap.md](docs/backend-bootstrap.md) | статус переноса на бэкенд и открытые задачи          |
+| [docs/frontend-todo.md](docs/frontend-todo.md)         | бэклог фронтенда, включая редизайн                   |
+| [docs/api-testing-guide.md](docs/api-testing-guide.md) | как вручную проверять API                            |
