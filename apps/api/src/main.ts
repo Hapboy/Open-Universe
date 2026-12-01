@@ -22,10 +22,13 @@ async function bootstrap() {
   app.use(json({ limit: '25mb' }));
   app.use(urlencoded({ extended: true, limit: '25mb' }));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // `CORS_ORIGINS=` (empty, as copied from .env.example) counts as unset.
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin:
-      process.env.CORS_ORIGINS?.split(',').map((o) => o.trim()) ??
-      DEFAULT_CORS_ORIGINS,
+    origin: corsOrigins.length ? corsOrigins : DEFAULT_CORS_ORIGINS,
   });
 
   const swaggerConfig = new DocumentBuilder()

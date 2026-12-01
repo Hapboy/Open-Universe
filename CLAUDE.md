@@ -43,3 +43,17 @@ git-подобным процессом (форк → PR → модерация 
   `apps/api/` вручную. Vercel CLI-команды (`vercel --prod`, `vercel env add`)
   всегда запускать из корня репозитория, не из `apps/web` — Root Directory в
   Vercel уже настроен на `apps/web`, `cd` туда задваивает путь.
+- CI (`.github/workflows/ci.yml`) на каждый PR и push в `main`: web —
+  prettier/eslint/typecheck/тесты api-client/`next build`; api —
+  typecheck/eslint/build/jest. Локальный аналог — pre-commit hook
+  (`lint-staged`), но он не покрывает `apps/api`.
+- `.claude/hooks/guard-commands.mjs` (PreToolUse) жёстко запрещает агенту
+  всё, что трогает прод: push в `main`, `railway up|deploy|run|shell` и
+  изменение Railway-переменных, `vercel --prod`/`vercel env add|rm`,
+  миграции против нелокальной БД, а также `--no-verify`/`HUSKY=0`. Не
+  обходить — вместо этого дать пользователю точную команду, он запустит её
+  сам. `.claude/settings.json` также запрещает агенту писать `.env*.local`.
+- `.env.local` в обоих приложениях — только локальные значения (docker
+  compose + локальный API). Прод-значения лежат в `.env.railway.local`
+  (гитигнорится, никем автоматически не грузится); чтобы временно
+  подключиться к проду — вручную поменять файлы местами.
