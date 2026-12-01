@@ -103,6 +103,6 @@ Docker-томах; `docker compose down -v` удаляет и их).
 | [docs/features.md](docs/features.md)                   | пользовательский гид: что видно и что можно сделать  |
 | [docs/DESIGN.md](docs/DESIGN.md)                       | концепция продукта и каталог нод                     |
 | [docs/DECISIONS.md](docs/DECISIONS.md)                 | лог архитектурных решений — «почему так»             |
-| [docs/backend-bootstrap.md](docs/backend-bootstrap.md) | статус переноса на бэкенд и открытые задачи          |
+| [docs/backend-todo.md](docs/backend-todo.md)           | открытые задачи бэкенда                              |
 | [docs/frontend-todo.md](docs/frontend-todo.md)         | бэклог фронтенда, включая редизайн                   |
 | [docs/api-testing-guide.md](docs/api-testing-guide.md) | как вручную проверять API                            |

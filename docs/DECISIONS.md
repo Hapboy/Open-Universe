@@ -1,374 +1,342 @@
-# Decisions log
+# Лог решений
 
-ADR-lite: one entry per decision, newest at bottom. Update in place only if a
-decision is reversed — add a new entry noting the change, don't rewrite history.
+ADR-lite: одна запись на решение, новые — внизу. Запись правится на месте, только если решение
+отменено, — тогда добавляется новая запись с пометкой об изменении; историю не переписываем.
 
-## Backend framework: NestJS
+## Бэкенд-фреймворк: NestJS
 
-Chosen over a bare Bun HTTP framework or Express. Solo-maintained project
-benefits from Nest's DI, module boundaries, and TypeORM/BullMQ integrations
-being first-class instead of hand-rolled. The reference company's custom
-"glue" framework is explicitly **not** being replicated here — that exists to
-serve many teams sharing infra; this is one person and one service.
+Выбран вместо голого HTTP-фреймворка на Bun или Express. DI, границы модулей и первоклассные
+интеграции с TypeORM/BullMQ из коробки — вместо того, чтобы собирать это руками. Собственный
+«клеевой» фреймворк поверх Nest намеренно **не** строим: такое оправдано, когда много команд делят
+общую инфраструктуру, а здесь один сервис.
 
-## Runtime: Bun
+## Рантайм: Bun
 
-Chosen over Node after review — Bun now covers TypeScript out of the box,
-Node API compat, npm packages, decorators + `reflect-metadata` (required by
-NestJS/TypeORM), `bun test`, `bun --watch`.
+Выбран вместо Node: Bun из коробки покрывает TypeScript, совместимость с Node API, npm-пакеты,
+декораторы + `reflect-metadata` (нужны NestJS/TypeORM), `bun test`, `bun --watch`.
 
-**Residual risk:** Railway's Nixpacks auto-detection is Node-first and may
-not correctly detect a Bun project. Mitigation: ship an explicit
-`Dockerfile FROM oven/bun` for the API service rather than relying on
-auto-detect.
+**Остаточный риск:** автоопределение Nixpacks на Railway ориентировано на Node и может неверно
+распознать Bun-проект. Решение — явный `Dockerfile FROM oven/bun` для API-сервиса вместо
+автоопределения.
 
-**Follow-up research (2026-07-27):** confirmed via web search that decorator
-metadata (`emitDecoratorMetadata`/`reflect-metadata`, the mechanism NestJS DI
-depends on) has been stable in Bun since v1.0.3 — the scariest-sounding risk
-turned out to be a non-issue. Two real findings that change specifics
-elsewhere in this doc:
+**Дополнительная проверка (2026-07-27):** метаданные декораторов
+(`emitDecoratorMetadata`/`reflect-metadata`, на них держится DI в NestJS) стабильны в Bun с
+v1.0.3 — самый страшный риск оказался не проблемой. Реальные находки:
 
-- **`bcrypt` does not work on Bun** — it's a native node-gyp-compiled addon,
-  and Bun doesn't support compiled native extensions. Use **`bcryptjs`**
-  (pure JS, same API) instead everywhere `bcrypt` was planned.
-- **Nest CLI's Bun support is unofficial/community-driven**, not a blessed
-  first-class path (see `nestjs/nest#13881`, `#15764`). `nest new
---package-manager bun` works in practice today, but expect occasional
-  friction on Nest CLI upgrades — not a blocker, just don't be surprised.
-- **BullMQ**: stick with `ioredis`, not Bun's newer built-in native Redis
-  client — `ioredis` is pure JS and is BullMQ's most battle-tested adapter;
-  Bun's native-client adapter support is still new. No change from the
-  original plan, just confirmed as the right call.
+- **`bcrypt` на Bun не работает** — это нативный аддон (node-gyp), а Bun не поддерживает
+  скомпилированные нативные расширения. Везде используем **`bcryptjs`** (чистый JS, тот же API).
+- **Поддержка Bun в Nest CLI — неофициальная**, силами сообщества (см. `nestjs/nest#13881`,
+  `#15764`). `nest new --package-manager bun` на практике работает, но при обновлениях Nest CLI
+  возможны шероховатости — не блокер.
+- **BullMQ**: остаёмся на `ioredis`, а не на встроенном Redis-клиенте Bun — `ioredis` на чистом
+  JS и самый проверенный адаптер BullMQ; поддержка нативного клиента Bun ещё свежая.
 
-## Hosting: Railway (to start)
+## Хостинг: Railway (на старте)
 
-Postgres + Redis add-ons and the NestJS service live in one Railway project/
-dashboard. Chosen for minimal setup friction while the project is pre-launch
-and single-maintainer.
+Postgres, Redis и NestJS-сервис живут в одном проекте Railway. Выбран за минимальные затраты на
+настройку, пока проект не запущен.
 
-**Long-term infra target (revisit later — do not build now):** the user's
-other projects run on Google Cloud with Docker containers + Kubernetes,
-managed by a dedicated DevOps team, with frontend and backend consolidated
-under one domain. Open Universe should move to that same model once the
-project has real usage/second service/DevOps bandwidth to support it. Railway
-is a deliberate stepping stone, not the final target — **revisit this
-decision** when either (a) a second backend service is created, or (b) the
-project gets a custom domain.
+**Долгосрочно (пересмотреть позже, сейчас не строить):** контейнеры + Kubernetes в облаке,
+фронтенд и бэкенд под одним доменом. Railway — осознанная промежуточная ступень. **Пересмотреть
+решение**, когда (а) появится второй бэкенд-сервис или (б) у проекта появится свой домен.
 
-**Deploy gotcha (Phase H, discovered 2026-07-29):** Railway injects its own
-`PORT` env var into the container at runtime (`8080` observed) — it does
-**not** show up in `railway variable list` since it's a reserved
-platform-managed variable, not a stored service variable. The Dockerfile's
-`EXPOSE 4175` is documentation only and has no effect on routing. A
-`railway domain`/`domain update` call's `--port` must match whatever
-`process.env.PORT` actually resolves to at runtime, not the Dockerfile's
-`EXPOSE` value, or every request 502s ("Application failed to respond")
-even though the container is healthy and logs show a clean startup.
-`main.ts` binds via `app.listen(process.env.PORT ?? 4175, '0.0.0.0')` — the
-explicit `0.0.0.0` host also matters, an unqualified `.listen(port)` risks
-binding IPv6-only in some container network setups.
+**Подвох деплоя (обнаружен 2026-07-29):** Railway подставляет в контейнер свою переменную `PORT`
+(наблюдалось `8080`) — в `railway variable list` её **нет**, это зарезервированная переменная
+платформы. `EXPOSE 4175` в Dockerfile — только документация и на роутинг не влияет. `--port` в
+`railway domain` / `domain update` должен совпадать с реальным `process.env.PORT`, иначе каждый
+запрос отдаёт 502 («Application failed to respond»), хотя контейнер здоров и логи чистые.
+`main.ts` слушает `app.listen(process.env.PORT ?? 4175, '0.0.0.0')` — явный хост `0.0.0.0` тоже
+важен: `.listen(port)` без хоста в некоторых контейнерных сетях слушает только IPv6.
 
-## Auth: JWT bearer token (not cookies)
+## Auth: JWT bearer-токен (не cookies)
 
-Frontend (`*.vercel.app`) and backend (`*.railway.app`) are unrelated
-registrable domains with no shared custom domain yet, so `SameSite=None`
-cookies are fragile against third-party-cookie blocking (already enforced by
-Safari/Firefox, coming to Chrome). `Authorization: Bearer <jwt>` sidesteps
-that entirely. Revisit if/when both services share a custom domain — cookies
-become viable and arguably preferable (httpOnly, no client-side token
-storage) at that point.
+Фронтенд (`*.vercel.app`) и бэкенд (`*.railway.app`) — разные регистрируемые домены без общего
+кастомного домена, поэтому cookies с `SameSite=None` хрупки из-за блокировки сторонних cookies
+(уже в Safari/Firefox, скоро в Chrome). `Authorization: Bearer <jwt>` обходит это полностью.
+Пересмотреть, когда оба сервиса окажутся под общим доменом — тогда cookies становятся возможны и,
+пожалуй, предпочтительнее (httpOnly, токен не хранится на клиенте).
 
-## Monorepo tooling: npm workspaces
+## Инструменты монорепо: npm workspaces
 
-Chosen over Turborepo/Nx — repo already uses npm, and two-to-three packages
-(`apps/web`, `apps/api`, `packages/shared`) don't justify a build-orchestration
-tool yet. Revisit if the package count or build-graph complexity grows.
+Выбраны вместо Turborepo/Nx — репозиторий уже на npm, а двум-трём пакетам (`apps/web`,
+`apps/api`, `packages/shared`) оркестратор сборки пока не нужен. Пересмотреть, если число пакетов
+или сложность графа сборки вырастет.
 
-## Shared code: `packages/shared`, enums-first
+## Общий код: `packages/shared`, сначала enum'ы
 
-Only `src/types/enums.ts` moves into `packages/shared` initially (the
-`as const` + derived-union convention already used throughout the frontend).
-Plain interfaces in `src/types.ts` migrate later, on demand, once the backend
-needs to share a concrete shape (e.g. a DTO) rather than speculatively moving
-everything now.
+Изначально в `packages/shared` переезжает только `src/types/enums.ts` (конвенция `as const` +
+производный union, уже принятая во фронтенде). Обычные интерфейсы из `src/types.ts` переезжают
+позже, по необходимости — когда бэкенду понадобится общая форма (например, DTO), а не заранее
+всё подряд.
 
-## `packages/shared` publishing: public npmjs.org package, `apps/api` excluded from npm workspaces
+## Публикация `packages/shared`: публичный пакет на npmjs.org, `apps/api` вне npm workspaces
 
-`apps/api` (Bun-managed) was removed from the root npm `workspaces` glob after
-`bun install` inside it walked up, found the root `workspaces` field, and
-tried to claim/reinstall the whole monorepo via Bun — corrupting the
-npm-managed `node_modules` for `apps/web`/`packages/shared` in the process
-(see the Phase D commit). Two package managers can't both own the same
-workspace root, so `apps/api` is now a fully standalone Bun project (own
-`bun.lock`, own `node_modules`), which means it can't resolve
-`@hayverse/shared` via the npm workspace symlink the way `apps/web` does.
+`apps/api` (управляется Bun) убран из `workspaces` корня после того, как `bun install` внутри него
+поднялся вверх, нашёл корневое поле `workspaces` и попытался переустановить весь монорепо через
+Bun — испортив npm-овый `node_modules` у `apps/web`/`packages/shared`. Два пакетных менеджера не
+могут владеть одним корнем workspaces, поэтому `apps/api` теперь полностью самостоятельный
+Bun-проект (свой `bun.lock`, свой `node_modules`) и не может получить `@hayverse/shared` через
+workspace-симлинк, как `apps/web`.
 
-Fix: `packages/shared` is published for real as `@hayverse/shared` on
-npmjs.org (public — `npm-universe`/`open-universe` org names were both
-already taken; `hayverse` matches the actual in-app brand name and was
-available). `apps/web` still resolves it via the npm workspace symlink
-(unaffected, zero publish lag — workspace links always win over the
-registry); `apps/api` installs the real published version via `bun add`.
+Решение: `packages/shared` публикуется как настоящий пакет `@hayverse/shared` на npmjs.org
+(публичный — имена организаций `npm-universe`/`open-universe` были заняты; `hayverse` совпадает с
+брендом в приложении и был свободен). `apps/web` по-прежнему берёт его через workspace-симлинк
+(без задержки публикации — workspace-ссылка всегда важнее реестра); `apps/api` ставит
+опубликованную версию через `bun add`.
 
-**Revisit later:** move this to GitHub Packages (private, ties into the repo
-we already use, no separate npmjs.org login) or otherwise make it private,
-once it's worth the setup cost — public was the pragmatic choice for now
-since the package is only enum value lists, nothing sensitive.
+**В планах:** перенести в GitHub Packages (приватно, привязано к репозиторию, без отдельного
+логина в npmjs.org). С переездом репозитория в организацию это стало актуальнее. Публичный пакет
+был прагматичным выбором — в нём только списки значений enum'ов, ничего чувствительного.
 
-**Build-artifact gotcha (discovered 2026-07-29, breaks on any registry
-change):** publishing a real package means `package.json`'s `main` points at
-`dist/enums.js`, not the TS source — but `dist/` is gitignored (never
-committed) and nothing in `apps/web`'s build chain builds it. Locally this is
-invisible (whoever ran `npm run build` in `packages/shared` once has a stale
-but present `dist/` sitting on disk forever), but a fresh clone (any CI, a
-new contributor, Vercel's build) gets a workspace symlink to a directory with
-no `dist/` and fails with `Module not found: Can't resolve '@hayverse/shared'`.
-Same issue independently hit `packages/api-client` the same day (see the Phase
-H/I commit history). Fixed with a root `package.json` `postinstall` script
-(`npm run build -w packages/shared -w packages/api-client`) — relies on
-Vercel's monorepo support running `npm install` from the repo root even when
-Root Directory is set to `apps/web`, which is what actually triggers the
-rebuild on deploy. **If `packages/shared`/`packages/api-client` ever move off
-npm (GitHub Packages, or back to source-only like `@hayverse/shared`
-originally was) or off root-level `npm install`/postinstall (e.g. a
-build-orchestration tool per the "Monorepo tooling" entry above), re-check
-that whatever replaces this still guarantees `dist/` exists before `apps/web`
-builds — don't just drop the postinstall script without replacing what it
-does.**
+**Подвох со сборкой (обнаружен 2026-07-29, ломается при любой смене реестра):** у
+опубликованного пакета `main` указывает на `dist/enums.js`, а не на TS-исходник, но `dist/`
+гитигнорится и цепочка сборки `apps/web` его не собирает. Локально это незаметно (у того, кто
+однажды собрал пакет, на диске навсегда лежит устаревший, но существующий `dist/`), а на свежем
+клоне (CI, новый участник, сборка Vercel) workspace-симлинк ведёт в папку без `dist/`, и сборка
+падает с `Module not found: Can't resolve '@hayverse/shared'`. То же самое в тот же день случилось
+с `packages/api-client`. Исправлено корневым скриптом `postinstall`
+(`npm run build -w packages/shared -w packages/api-client`) — он полагается на то, что Vercel в
+монорепо запускает `npm install` из корня, даже когда Root Directory — `apps/web`; именно это и
+пересобирает пакеты при деплое. **Если `packages/shared`/`packages/api-client` уйдут с npm
+(GitHub Packages или обратно source-only) или с корневого `npm install`/`postinstall` (например, на
+оркестратор сборки — см. «Инструменты монорепо»), убедиться, что замена по-прежнему гарантирует
+наличие `dist/` до сборки `apps/web`, — не удалять `postinstall`, не заменив то, что он делает.**
 
-## Inter-service client packages: adopted early (reversed)
+## Клиентские пакеты для сервисов: приняты раньше времени (решение изменено)
 
-Originally deferred until a second backend service existed — the
-`@finbackoffice/{service}-client` pattern (a typed client package per backend
-service, imported by every consumer) solves a multi-service problem this
-project didn't have yet. Reversed: the user wants `apps/web` to consume
-`apps/api` through a typed, published client rather than hand-written fetch
-calls even with just one service, plus it gives a natural place to hang
-generated types off the Swagger/OpenAPI spec. Published as
-`@hayverse/api-client` (same public-npmjs.org setup as `@hayverse/shared`).
+Изначально откладывались до появления второго бэкенд-сервиса — паттерн «типизированный
+клиент-пакет на каждый бэкенд-сервис, его импортируют все потребители» решает проблему
+нескольких сервисов, которой у проекта не было. Решение изменено: `apps/web` должен ходить в
+`apps/api` через типизированный опубликованный клиент, а не через hand-written `fetch`, даже при
+одном сервисе; к тому же это естественное место для типов, сгенерированных из Swagger/OpenAPI.
+Опубликован как `@hayverse/api-client` (так же, как `@hayverse/shared`, на npmjs.org).
 
-## Observability: OpenTelemetry from day one
+## Наблюдаемость: OpenTelemetry
 
-Tracing wired in at initial NestJS scaffold time, not bolted on later —
-cheap to add early, expensive to retrofit once handlers multiply.
+Принято, **не реализовано, отложено**. Трейсинг дёшево добавить рано и дорого — когда обработчиков
+много, поэтому решение в силе. Делать после редизайна, когда пользовательские и бизнес-сценарии
+устоятся и станет понятно, что именно трассировать.
 
-## Deferred until a second service exists
+## Отложено до появления второго сервиса
 
-Explicitly not building these yet — revisit when service count > 1:
+Намеренно не строим — пересмотреть, когда сервисов станет больше одного:
 
-- `-client` package convention (see above)
-- Shared message bus / event-driven inter-service communication
-- Per-service CI auto-publish pipelines
-- Shared lint config package (oxlint or otherwise)
+- общая шина сообщений / событийное взаимодействие сервисов;
+- автопубликация пакетов в CI для каждого сервиса;
+- общий пакет конфигурации линтера (oxlint или другой).
 
-## Data model choices
+## Модель данных
 
-- Scene graphs stored as a **`jsonb` column** (verbatim shape of the existing
-  in-memory scene graph), not normalized node/edge tables — avoids a costly
-  up-front schema design for a shape that's still actively evolving.
-- `TeamMember` collapses into `User` (`side`/`role` columns) — today's app
-  only ever has one `TeamMember` per `CurrentUser`, so a separate table buys
-  nothing yet.
-- No migration path for existing localStorage-based accounts — pre-launch
-  project, clean start is simpler than writing one-time migration code for
-  data that doesn't need to survive.
+- Графы сцен хранятся в **колонке `jsonb`** (дословная форма графа из памяти фронтенда), а не в
+  нормализованных таблицах нод/рёбер — форма ещё активно меняется, дорогое проектирование схемы
+  заранее не нужно.
+- `TeamMember` слит с `User` — в приложении на одного пользователя всегда приходился один
+  `TeamMember`, отдельная таблица ничего не давала.
+- Миграции старых аккаунтов из localStorage нет — проект не запущен, чистый старт проще
+  одноразового кода миграции для данных, которым не нужно выживать.
 
-## Scene ownership/sharing: project + team membership, not per-user-private (planned, not built)
+## Владение сценами: проекты + участники, а не «личное у каждого» (запланировано, не сделано)
 
-Decided 2026-07-29, **not yet implemented** — record only, wait for the user
-to say go before building any of this.
+Решено 2026-07-29, **не реализовано** — только запись; к реализации приступать по отдельному
+решению.
 
-When `AuthModule`/`ScenesModule` ownership work starts, scene visibility
-will **not** be simple "each user only sees scenes they personally created."
-The user's stated next step after auth: each user can add teammates to their
-graph/project ("group of scenes") so others can collaborate on the same
-project — a shared-workspace model, not per-user isolation, and not a fully
-public shared pool either (today's pre-auth MVP state, where every scene is
-visible/editable by anyone).
+Когда дойдёт до владения сценами, видимость **не** будет просто «каждый видит только свои
+сцены». Следующий шаг после auth: пользователь может добавить соавторов в свой проект («группа
+сцен»), чтобы работать над ним вместе, — общее рабочее пространство, не изоляция по пользователям
+и не полностью общий пул (как в текущем MVP до auth, где любую сцену видит и правит кто угодно).
 
-**Implications for the schema/access-control work this supersedes:**
+**Последствия для схемы и контроля доступа:**
 
-- A **Project** entity (grouping scenes) needs to exist — today's schema has
-  no such grouping; `scenes` is a flat list.
-- **Project membership** (users↔projects, many-to-many, likely with a role —
-  owner vs. collaborator) grants access, not row-level `owner_id` alone.
-- `scenes` needs a `project_id`; access control becomes "is the current user
-  a member of this scene's project," not "did this user create this scene."
-- The already-planned tightening of `scenes.owner_id`/`media_assets.owner_id`
-  back to `NOT NULL` (see `scene.entity.ts`'s comment, and the "Data model
-  choices" entry above) is still necessary but **not sufficient alone** once
-  teammates need shared access to scenes they didn't personally create.
-- Directly complementary to `CollaborationModule` (Phase G step 7 in
-  `backend-bootstrap.md` — live multi-user editing via Yjs): project
-  membership decides _who can access_ a scene, `CollaborationModule` decides
-  what happens when multiple members edit it _at the same time_. Worth
-  building/designing these together rather than sequentially in isolation.
+- Нужна сущность **Project** (группа сцен) — сейчас её нет, `scenes` — плоский список.
+- Доступ даёт **участие в проекте** (users↔projects, многие-ко-многим, вероятно с ролью —
+  владелец / соавтор), а не только `owner_id` строки.
+- У `scenes` появляется `project_id`; проверка доступа — «состоит ли пользователь в проекте
+  сцены», а не «создал ли он эту сцену».
+- Запланированный возврат `scenes.owner_id`/`media_assets.owner_id` к `NOT NULL` (см. комментарий
+  в `scene.entity.ts` и «Модель данных» выше) по-прежнему нужен, но **недостаточен**, когда
+  соавторам нужен доступ к чужим сценам.
+- Напрямую дополняет `CollaborationModule` (совместное редактирование в реальном времени через
+  Yjs, см. `backend-todo.md`): участие в проекте решает, _кто имеет доступ_ к сцене,
+  `CollaborationModule` — что происходит, когда несколько участников правят её _одновременно_.
+  Проектировать и строить лучше вместе.
 
-**Not yet decided, resolve when this work actually starts:** the invite
-flow (add-by-username? by link? approval required?), role granularity
-(owner/collaborator, or finer), and whether a project can have zero members
-besides its owner (i.e. is "personal, unshared" just a project with one
-member, or a distinct case).
+**Ещё не решено, определить при старте работ:** как приглашать (по имени пользователя? по
+ссылке? с подтверждением?), детализация ролей (владелец/соавтор или тоньше), может ли у проекта не
+быть участников кроме владельца (то есть «личный» проект — это проект с одним участником или
+отдельный случай).
 
-## Media storage: Cloudflare R2
+## Хранилище медиа: Cloudflare R2
 
-S3-compatible, chosen for cost and simplicity. MVP uploads relay through the
-backend rather than using presigned URLs — presigned uploads are a later
-optimization once upload volume/latency actually matters.
+S3-совместимое, выбрано за цену и простоту. В MVP загрузка идёт через бэкенд, а не по presigned
+URL — presigned-загрузка — более поздняя оптимизация, когда объём/задержка загрузок станут важны.
 
-## Real-time collaborative editing: Yjs + Socket.IO + Redis adapter
+## Совместное редактирование в реальном времени: Yjs + Socket.IO + Redis-адаптер
 
-The user wants team members to live-edit the same scene graph together
-(Figma-style multiplayer), not just poll/refresh. **Redis alone is not
-sufficient for this** — Redis pub/sub only fans WebSocket events out across
-multiple server instances; it does nothing to resolve two people editing the
-same node at the same time. Without a merge layer, concurrent edits either
-silently overwrite each other (last-write-wins) or require a hand-rolled
-operational-transform system, which is a large, error-prone undertaking to
-build from scratch.
+Участники должны править один граф сцены вместе вживую (как в Figma), а не через опрос/обновление.
+**Одного Redis для этого мало** — Redis pub/sub лишь раздаёт WebSocket-события между
+инстансами сервера и никак не решает одновременную правку одной ноды двумя людьми. Без слоя
+слияния параллельные правки либо молча затирают друг друга (последняя запись побеждает), либо
+требуют самописного operational transform — большая и ошибкоопасная работа.
 
-**Chosen approach:**
+**Выбранный подход:**
 
-- **Yjs** — a CRDT (conflict-free replicated data type) library. Concurrent
-  edits from multiple clients merge automatically without central locking
-  or manual conflict resolution.
-- **NestJS WebSocket Gateway (Socket.IO)** — `@nestjs/websockets` +
-  `@nestjs/platform-socket.io`, one "room" per scene, relays Yjs sync
-  messages between connected clients.
-- **`@socket.io/redis-adapter`** — this is where Redis actually earns its
-  keep here: once the API runs on more than one instance, Socket.IO needs
-  Redis pub/sub to fan a message from a client on instance A out to a
-  client connected to instance B. Single-instance MVP doesn't strictly need
-  it, but it's cheap to wire in from the start since Redis is already
-  provisioned for BullMQ.
-- **`y-protocols`** (awareness) — cursor/presence indicators (who's looking
-  at/editing what), same mechanism most Yjs-based collab tools use.
+- **Yjs** — библиотека CRDT (бесконфликтно реплицируемые типы данных). Параллельные правки от
+  нескольких клиентов сливаются автоматически, без центральных блокировок и ручного разрешения
+  конфликтов.
+- **WebSocket Gateway в NestJS (Socket.IO)** — `@nestjs/websockets` +
+  `@nestjs/platform-socket.io`, одна «комната» на сцену, пересылает Yjs-сообщения синхронизации
+  между клиентами.
+- **`@socket.io/redis-adapter`** — вот где Redis действительно нужен: когда API работает больше чем
+  на одном инстансе, Socket.IO нужен Redis pub/sub, чтобы доставить сообщение от клиента на
+  инстансе A клиенту на инстансе B. Одному инстансу это не обязательно, но подключить сразу дёшево
+  — Redis уже есть ради BullMQ.
+- **`y-protocols`** (awareness) — курсоры/присутствие (кто что смотрит/правит).
 
-**Data model impact (open design point, not fully resolved):** for edits to
-merge at node/edge granularity, the scene graph likely needs to be
-represented as a Yjs document (nodes/edges as `Y.Map`/`Y.Array` entries)
-rather than an opaque blob. The `scenes.graph jsonb` column stays as the
-**persisted snapshot** — the backend periodically encodes the live Yjs
-document state and writes it there (and on last-client-disconnect), so
-reads/exports/version history still work against plain JSON. Work out the
-exact snapshot cadence and Yjs-doc-to-jsonb mapping when `CollaborationModule`
-is actually built (see `backend-bootstrap.md` Phase G).
+**Влияние на модель данных (открытый вопрос):** чтобы правки сливались на уровне нод/рёбер, граф
+сцены, скорее всего, должен быть Yjs-документом (ноды/рёбра — записи `Y.Map`/`Y.Array`), а не
+непрозрачным блобом. Колонка `scenes.graph jsonb` остаётся **сохранённым снимком** — бэкенд
+периодически кодирует состояние Yjs-документа и пишет его туда (и при отключении последнего
+клиента), так что чтение/экспорт/история версий работают с обычным JSON. Частоту снимков и
+отображение Yjs-документа в jsonb определить при реализации `CollaborationModule` (см.
+`backend-todo.md`).
 
-**Packages needed** (add to Phase D/G in the runbook):
-`yjs`, `y-protocols`, `@nestjs/websockets`, `@nestjs/platform-socket.io`,
-`socket.io`, `@socket.io/redis-adapter`.
+**Нужные пакеты** (уже установлены): `yjs`, `y-protocols`, `@nestjs/websockets`,
+`@nestjs/platform-socket.io`, `socket.io`, `@socket.io/redis-adapter`.
 
-## AI job queue: Redis + BullMQ, from the start
+## Очередь AI-джоб: Redis + BullMQ, сразу
 
-The long-running Higgsfield/Veo generation calls (already externally polled
-up to 5 minutes today) are the first BullMQ consumer. Not deferred as
-premature — this is already the user's stated stack and the existing
-provider calls already need async job handling today, not hypothetically.
-Status delivery for MVP is **client polling** `GET /ai/jobs/:id`; no
-WebSocket/SSE push yet.
+Долгие генерации (их и так приходилось опрашивать до 5 минут) идут через BullMQ с самого начала —
+это не преждевременно: асинхронная обработка вызовов провайдеров нужна уже сейчас. Первый
+потребитель очереди — **Veo** (генерация видео). Статус в MVP — **опрос клиентом**
+`GET /ai/jobs/:id`; push через WebSocket/SSE пока нет.
 
-## Entity photos: objects in the array, not a sibling metadata map
+## Фото сущностей: объекты в массиве, а не соседняя карта метаданных
 
-Decided 2026-08-17, implemented same pass. `params.photos` on every entity type
-went from `string[]` (bare media refs) to `EntityPhoto[]`
-(`{ ref, include, caption?, role? }`, see
+Решено и реализовано 2026-08-17. `params.photos` у всех типов сущностей стал из `string[]` (голые
+медиа-ref'ы) массивом `EntityPhoto[]` (`{ ref, include, caption?, role? }`, см.
 `apps/web/src/schemas/entities/schemaHelpers.ts`).
 
-The alternative was leaving `photos` alone and keeping metadata in a sibling
-`photoMeta: Record<ref, …>` map — cheaper (no migration, no call-site churn),
-and ref-keying had precedent (`photoPortId`, `paramsHistory`). Rejected because
-nobody uses the app yet, so a one-time data migration is affordable, and the
-array form pays back immediately: the JSON output pin needs no photo
-projection, `setNodePhotos` needs no orphan-entry pruning, and there's one
-place to look for anything photo-related.
+Альтернатива — оставить `photos` как есть, а метаданные держать в соседней карте
+`photoMeta: Record<ref, …>`: дешевле (без миграции и правок по коду), и ключ-по-ref уже
+встречался (`photoPortId`, `paramsHistory`). Отклонена: приложением ещё никто не пользуется,
+разовая миграция данных по карману, а форма массива окупается сразу — JSON-пину не нужна проекция
+фото, `setNodePhotos` не нужно чистить осиротевшие записи, и всё про фото лежит в одном месте.
 
-`include` is written explicitly (rather than optional-means-included) so reads
-stay a plain `photos.filter((p) => p.include)`. Excluding a photo keeps it out
-of the JSON pin and every composed prompt's reference list, but **not** out of
-its own `Photo N` output pin — manual wiring is an explicit act.
+`include` записывается явно (а не «отсутствует = включено»), чтобы чтение оставалось простым
+`photos.filter((p) => p.include)`. Исключённое фото не попадает в JSON-пин и в референсы
+собранных промптов, но **остаётся** на своём выходном пине `Photo N` — ручное подключение это
+осознанное действие.
 
-Migration: `PhotoEntriesWithMetadata1786742400000` rewrites both
-`scenes.graph` nodes and `presets.snapshot` in place, idempotently, with an
-empty `down()` — same approach as
-`MoveGenerationBookkeepingToSiblingField1786204681897`. No read-time fallback
-for the bare-string shape exists on the frontend.
+Миграция `PhotoEntriesWithMetadata1786742400000` переписывает на месте и ноды в `scenes.graph`,
+и `presets.snapshot`, идемпотентно, с пустым `down()` — тем же способом, что
+`MoveGenerationBookkeepingToSiblingField1786204681897`. Фолбэка на чтение старой строковой формы во
+фронтенде нет.
 
-## Param visibility: one `PARAM_AUDIENCE` table, not per-consumer denylists
+## Видимость параметров: одна таблица `PARAM_AUDIENCE` вместо списков исключений у каждого потребителя
 
-Decided 2026-08-17. An entity node's `params` mixes content with editor
-bookkeeping, identity, and generation config, and three consumers each want a
-different subset: the JSON output pin (→ every composed prompt), preset
-snapshots, and the node's own UI. Each had grown its own hand-rolled rule
-(`filledEntityParams`'s diff-vs-defaults, `buildPresetSnapshot`'s
-`BOOKKEEPING_KEYS`, and a third strip list that was about to be added for
-`photoGen`).
+Решено 2026-08-17. `params` ноды-сущности смешивают контент со служебными данными редактора,
+идентичностью и настройками генерации, а трём потребителям нужны разные подмножества: JSON-пину
+(→ каждый собранный промпт), снимкам пресетов и UI самой ноды. У каждого выросло своё правило
+(сравнение с дефолтами в `filledEntityParams`, `BOOKKEEPING_KEYS` в `buildPresetSnapshot` и третий
+список, который собирались добавить для `photoGen`).
 
-Now declared once in `schemaHelpers.ts`'s `PARAM_AUDIENCE`: unlisted keys are
-content and reach everything; a listed key takes away specific audiences. It
-is deliberately _not_ a binary local/shared flag — `coverPhotoIndex` is
-`{ json: false, preset: true }` because preset cards render
-`snap.photos[snap.coverPhotoIndex]` while a prompt has no use for it.
+Теперь это объявлено один раз в `PARAM_AUDIENCE` (`schemaHelpers.ts`): ключи вне таблицы — контент
+и доходят до всех; ключ в таблице отнимает конкретные аудитории. Это намеренно _не_ бинарный флаг
+«локальный/общий» — `coverPhotoIndex` имеет `{ json: false, preset: true }`, потому что карточка
+пресета рисует `snap.photos[snap.coverPhotoIndex]`, а промпту он не нужен.
 
-Scoped to entity nodes on purpose: `gemini_*` nodes have no JSON pin (their
-params are all generation inputs) and `output_scene` already namespaces its
-config under `params.image`/`params.video`. Not expressed via zod `.meta()`
-(available on zod 4) because reads would become
-`schema.shape[k].meta()?.…` and every entity file would have to re-annotate
-keys it inherits from the shared shapes.
+Только для нод-сущностей: у `gemini_*` нет JSON-пина (все их параметры — входы генерации), а
+`output_scene` уже разносит настройки по `params.image`/`params.video`. Не через zod `.meta()`
+(есть в zod 4): чтение превратилось бы в `schema.shape[k].meta()?.…`, и каждой сущности пришлось
+бы заново размечать ключи, унаследованные из общих форм.
 
-## Entity photo prompts: shared composer + per-type visual allowlist
+## Промпты фото сущностей: общий сборщик + список визуальных полей на тип
 
-Decided 2026-08-17. The character node's `buildCharacterPrompt` (a hardcoded
-Russian sentence template from 2026-07-12) is deleted. An entity that
-generates its own photo now goes through the same
-`composeScenePrompt`/`composeRawPrompt`/`composeLlmPrompt` path as
-`output_scene`, via `entityFromNode` (`core/scenePrompt.ts`), with a
-`promptComposition: "raw" | "llm"` switch of its own and an `entity`-flavored
-LLM instruction.
+Решено 2026-08-17. `buildCharacterPrompt` (захардкоженный шаблон русского предложения от
+2026-07-12) удалён. Сущность, генерирующая своё фото, идёт тем же путём
+`composeScenePrompt`/`composeRawPrompt`/`composeLlmPrompt`, что и `output_scene`, через
+`entityFromNode` (`core/scenePrompt.ts`), со своим переключателем
+`promptComposition: "raw" | "llm"` и LLM-инструкцией для сущностей.
 
-What reaches that prompt is a declared per-type allowlist
-(`characterVisualKeys` → `ENTITY_VISUAL_KEYS`), not the full JSON payload:
-arc/lifetime/coordinates are legitimate scene-prompt content but noise in a
-portrait. The old template's real bug was silent omission — it never mentioned
-`stylist` or `color` at all — and a declared list makes that visible instead.
-Photo entries are reduced to their `caption`/`role` here: the images themselves
-go to the model as reference images, so spending prompt tokens on opaque refs
-buys nothing.
+В промпт попадает объявленный для типа список полей (`characterVisualKeys` →
+`ENTITY_VISUAL_KEYS`), а не весь JSON: арка/время жизни/координаты уместны в промпте сцены, но
+шумят в портрете. Настоящая ошибка старого шаблона — молчаливые пропуски (он вообще не упоминал
+`stylist` и `color`), а объявленный список делает их видимыми. Фото здесь сводятся к
+`caption`/`role`: сами картинки уходят в модель как референсы, тратить токены промпта на
+непрозрачные ref'ы бессмысленно.
 
-## Generation requires a login, refused up front
+## Генерация требует входа, отказ — сразу
 
-Decided 2026-08-17. Every generation entry point (a node's ▶, «Прогнать граф»,
-output_scene's two wands, a character's photo wand) now goes through
-`useRequireAuth()` — authenticated, or the login modal opens and nothing runs.
+Решено 2026-08-17. Каждая точка запуска генерации (▶ ноды, «Прогнать граф», две «палочки»
+output_scene, «палочка» фото персонажа) идёт через `useRequireAuth()` — либо пользователь вошёл,
+либо открывается окно входа и ничего не запускается.
 
-Before, an anonymous user could spend a real provider call and then lose the
-result: `MediaModule`'s upload route is JWT-guarded, so the generated bytes
-401'd on the way to R2 and the node was left empty with only a toast. The
-alternatives were to store anonymous output somewhere (a local blob store was
-deliberately removed — see the IndexedDB cutover) or to leave the money-burning
-path in place; refusing early is the only option that neither loses work nor
-grows a second storage path.
+Раньше аноним мог потратить реальный вызов провайдера и потерять результат: загрузка в
+`MediaModule` защищена JWT, сгенерированные байты получали 401 по пути в R2, и нода оставалась
+пустой с одним toast'ом. Альтернативы — хранить анонимный результат где-то ещё (локальное
+blob-хранилище намеренно удалено, см. отказ от IndexedDB) или оставить путь, сжигающий деньги;
+ранний отказ — единственный вариант, который и не теряет работу, и не плодит второе хранилище.
 
-Only _generation_ is gated: free/local nodes (Pinterest pin, text passthrough,
-entity selectors) keep resolving reactively without «Прогнать граф», so an
-anonymous user can still build and wire a graph.
+Закрыта только _генерация_: бесплатные/локальные ноды (Pinterest-пин, текст, выбор сущностей)
+по-прежнему пересчитываются реактивно без «Прогнать граф», так что аноним может собрать и
+соединить граф.
 
-## Nano Banana params: one slice shape, three hosts
+## Параметры Nano Banana: одна форма слайса, три хоста
 
-Decided 2026-08-17. The model's params live in three places — the standalone
-node's flat params, `output_scene`'s `params.image`, and a character's
-`params.photoGen`. The fields themselves were already a single shared component
-(`NanoBananaModelFields`), but each host re-listed the same keys for its
-defaults and each call site re-listed them again when building the request.
+Решено 2026-08-17. Параметры модели живут в трёх местах — плоские `params` отдельной ноды,
+`params.image` у `output_scene` и `params.photoGen` у персонажа. Сами поля уже были одним общим
+компонентом (`NanoBananaModelFields`), но каждый хост заново перечислял ключи для дефолтов, а
+каждое место вызова — ещё раз при сборке запроса.
 
-Now `geminiNanoBanana.schema.ts` exports `nanoBananaSliceSchema` /
-`nanoBananaSliceDefaults` (the full schema minus `prompt`, which every host
-sources differently) and `core/api/gemini/dto.ts` exports
-`nanoBananaRequestFromSlice(slice, { prompt, imageUrls, seed })`. Adding a Nano
-Banana param is now: the schema, the shared field component, the request mapper,
-and the backend's `NanoBananaOptions` — the hosts inherit it.
+Теперь `geminiNanoBanana.schema.ts` экспортирует `nanoBananaSliceSchema` /
+`nanoBananaSliceDefaults` (полная схема без `prompt`, который каждый хост берёт по-своему), а
+`core/api/gemini/dto.ts` — `nanoBananaRequestFromSlice(slice, { prompt, imageUrls, seed })`.
+Новый параметр Nano Banana теперь добавляется в схему, общий компонент полей, маппер запроса и
+`NanoBananaOptions` бэкенда — хосты наследуют его сами.
 
-`promptComposition` also became one control everywhere: the same `Switch` on
-output_scene and on a character, defaulting to off (`"raw"`) so an unset value
-never spends a text-model call. `composeScenePrompt` therefore treats anything
-other than an explicit `"llm"` as raw.
+`promptComposition` тоже стал одним контролом везде: тот же `Switch` в output_scene и у
+персонажа, по умолчанию выключен (`"raw"`), чтобы незаданное значение никогда не тратило вызов
+текстовой модели. Поэтому `composeScenePrompt` считает «сырым» всё, кроме явного `"llm"`.
+
+## Локальная разработка: docker compose + S3Mock вместо R2
+
+Решено 2026-11-30. Локальный стек — `apps/api/docker-compose.yml`: Postgres 18 и Redis 8 (те же
+мажорные версии, что на проде) и S3Mock вместо Cloudflare R2 через переопределение `R2_ENDPOINT`.
+`.env.example` обоих приложений по умолчанию указывает на этот стек, поэтому свежий клон
+запускается без доступа к проду и без риска его задеть. Postgres проброшен на порт 5433, а не
+5432, — нативно установленный Postgres (частый случай на Windows) занимает 5432 и молча ответил бы
+вместо контейнера. Отказались от варианта «локальный API поверх прод-БД/R2»: миграции и тестовые
+данные с локальной машины не должны попадать в прод.
+
+## Ограничения для AI-агентов: хук, а не только инструкции
+
+Решено 2026-11-30. `.claude/hooks/guard-commands.mjs` (PreToolUse) жёстко запрещает агенту
+команды, которые трогают прод или обходят проверки: push в `main`, `railway up|deploy|run|shell` и
+изменение переменных Railway, `vercel --prod` и `vercel env add|rm`, миграции против нелокальной
+БД, `--no-verify`/`HUSKY=0`. `.claude/settings.json` запрещает агенту править `.env*.local`.
+Инструкций в `AGENTS.md`/`CLAUDE.md` недостаточно — в автоматическом режиме агент может их
+нарушить, а хук срабатывает в любом режиме разрешений. Вместо запрещённой команды агент выдаёт её
+пользователю. Для людей реальная защита — branch protection на GitHub.
+
+## Командный процесс: PR + CODEOWNERS + CI
+
+Решено 2026-11-30. Репозиторий переехал в организацию GitHub, работа идёт через PR в защищённый
+`main`: нужны одобрение code owner'а (`.github/CODEOWNERS`) и зелёные проверки `web` и `api`
+(`.github/workflows/ci.yml`); администраторы могут обойти. Коммиты — Conventional Commits.
+Прямой push в `main` закрыт, потому что `apps/web` деплоится на Vercel автоматически при push в
+`main`. Процесс описан в `CONTRIBUTING.md`, конвенции для людей и агентов — в `AGENTS.md`
+(`CLAUDE.md` импортирует его и добавляет только правила Claude Code).
+
+## Прод-миграции: Pre-deploy Command на Railway
+
+Решено 2026-12-01. Миграции на прод применяются автоматически: у сервиса `api` на Railway задан
+Pre-deploy Command `bun run migration:run`. Он выполняется в новом образе с прод-переменными до
+того, как новая версия начнёт принимать трафик; если миграция падает, деплой отменяется и старая
+версия продолжает работать. Никто не подключается к прод-БД с локальной машины, локальная копия
+прод-переменных не нужна.
+
+Отклонены: ручной `migration:run` с локальной машины на подменённом `.env` (одна ошибка в файле —
+и команда уходит не в ту БД) и `migrationsRun: true` в TypeORM (упавшая миграция роняет сервер в
+цикл перезапусков, при нескольких инстансах — гонка). Следствие: миграции должны быть обратно
+совместимыми — старая версия работает с той же БД, пока выкатывается новая (правила — в
+`apps/api/README.md`).

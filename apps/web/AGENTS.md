@@ -21,7 +21,6 @@ CSS Modules, zod + react-hook-form для параметров нод. `src/` �
 - `src/core/services/higgsfield.ts` + `app/api/higgsfield/*/route.ts` — единственный провайдер, не
   перенесённый в `apps/api` (отложен). Остальные провайдеры ходят через бэкенд.
 - `app/pinterest/callback/` — OAuth-колбэк Pinterest (сам Pinterest проксируется через `apps/api`).
-- `public/prototypes/` — устаревшие HTML-прототипы; игнорировать.
 - Env-переменные — `NEXT_PUBLIC_*`. `src/core/api/env.ts` держит их в статичной map: Next
   инлайнит только буквальные `process.env.NEXT_PUBLIC_X`, динамический `process.env[name]` не
   работает.
