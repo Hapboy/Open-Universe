@@ -1,3 +1,4 @@
-# Every PR needs a review from the repo owner. Enforced only once branch
-# protection on `main` has "Require review from Code Owners" turned on.
-* @hovvahan94
+# Every PR needs an approval from one of the code owners (any one is enough).
+# GitHub doesn't let a PR's author approve it, so with two owners each one's
+# PRs are reviewed by the other.
+* @hovvahan94 @Hapboy
