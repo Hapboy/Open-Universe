@@ -1,0 +1,47 @@
+# Локальная инфраструктура для apps/api — Postgres, Redis и S3-совместимое
+# хранилище медиа вместо Railway/R2, чтобы локальная разработка не трогала
+# прод. Запуск из apps/api/: `docker compose up -d`; значения из
+# .env.example уже указывают сюда.
+name: hayverse
+
+services:
+  postgres:
+    # Major versions match prod on Railway (Postgres 18, Redis 8).
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: hayverse
+      POSTGRES_PASSWORD: hayverse
+      POSTGRES_DB: hayverse
+    # Host port 5433, not 5432 — a natively installed Postgres (common on
+    # Windows) already owns 5432 and would silently answer instead.
+    ports:
+      - '5433:5432'
+    volumes:
+      # Postgres 18+ keeps data under a versioned subdir — mount the parent.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U hayverse']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - '6379:6379'
+
+  # Заменяет Cloudflare R2. Без авторизации — подходит только для локалки.
+  # Медиа доступно по http://localhost:9090/hayverse-media/<ref>.
+  s3:
+    image: adobe/s3mock:5.2.3
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: hayverse-media
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: 'true'
+    ports:
+      - '9090:9090'
+    volumes:
+      - s3:/s3mockroot
+
+volumes:
+  postgres:
+  s3:

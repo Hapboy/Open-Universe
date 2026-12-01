@@ -74,7 +74,7 @@ export class PinterestService {
   }
 
   private appUrl(): string {
-    return this.config.get<string>('APP_URL') ?? 'http://localhost:4174';
+    return this.config.get<string>('APP_URL') || 'http://localhost:4174';
   }
 
   appCallbackUrl(status: 'success' | 'error'): string {

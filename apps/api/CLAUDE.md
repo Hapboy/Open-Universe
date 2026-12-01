@@ -49,7 +49,8 @@ intentionally deferred until it ships alongside project/team modules.
 ## Env vars (`.env.example`)
 
 `DATABASE_URL`, `REDIS_URL`, `R2_ACCOUNT_ID`/`R2_ACCESS_KEY_ID`/
-`R2_SECRET_ACCESS_KEY`/`R2_BUCKET_NAME`/`R2_PUBLIC_URL`, `CORS_ORIGINS`
+`R2_SECRET_ACCESS_KEY`/`R2_BUCKET_NAME`/`R2_PUBLIC_URL`, `R2_ENDPOINT`
+(optional — local S3Mock only, unset in prod), `CORS_ORIGINS`
 (optional, comma-separated — defaults to localhost:4174 + prod Vercel domain),
 `GEMINI_KEY` (optional, Gemini routes 501 if unset), `JWT_SECRET`/
 `JWT_EXPIRES_IN` (required, fails fast if unset), `PINTEREST_CLIENT_ID`/
@@ -59,10 +60,14 @@ defaults to localhost:4174).
 
 ## Local dev
 
-No local Postgres/Redis setup exists yet — `.env.local`'s `DATABASE_URL`/
-`REDIS_URL` point at Railway's live instances. `bun run start:dev` (port
-4175), verify with `curl localhost:4175/health`. Migrations:
-`bun run migration:generate` / `migration:run` / `migration:revert`.
+Local infra is `docker-compose.yml` (Postgres 18, Redis 8 — same majors as prod; S3Mock standing in
+for R2 via the `R2_ENDPOINT` override): `docker compose up -d`, copy
+`.env.example` → `.env.local` (defaults already point at compose), then
+`bun run migration:run` on the fresh DB. Never put Railway's prod
+`DATABASE_URL`/`REDIS_URL`/R2 keys in `.env.local` — migrations run from here.
+`bun run start:dev` (port 4175), verify with `curl localhost:4175/health`.
+Migrations: `bun run migration:generate` / `migration:run` /
+`migration:revert`.
 
 ## Deploy
 
