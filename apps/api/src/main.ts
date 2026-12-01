@@ -8,7 +8,7 @@ import { AppModule } from './app.module';
 // apps/web's origins allowed to call this API from a browser. Bearer-token
 // auth (see DECISIONS.md), not cookies, so no credentials flag needed.
 // Preview-branch Vercel URLs aren't covered here yet (see
-// docs/backend-bootstrap.md's appendix) - add CORS_ORIGINS (comma-separated)
+// docs/backend-todo.md's known gaps) - add CORS_ORIGINS (comma-separated)
 // to extend this without a code change once that's needed.
 const DEFAULT_CORS_ORIGINS = [
   'http://localhost:4174',
@@ -33,10 +33,11 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Open Universe API')
-    .setDescription(
-      'Also importable into Postman as an OpenAPI collection from /api-json',
-    )
+    .setDescription('Raw OpenAPI spec: /api-json')
     .setVersion('0.1.0')
+    // Registers the `bearer` scheme that @ApiBearerAuth() routes reference -
+    // without it Swagger UI shows no Authorize button.
+    .addBearerAuth()
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api', app, swaggerDocument);
