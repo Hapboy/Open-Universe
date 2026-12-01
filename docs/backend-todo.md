@@ -1,100 +1,98 @@
-# Backend bootstrap status
+# Бэкенд — открытые задачи
 
-The Next.js-only → NestJS+Postgres+Redis migration described by earlier
-versions of this file is **complete** — Auth/Users/Scenes/Presets/Pinterest/
-Media/Gemini all shipped, the monorepo restructuring (Phases A–I) and the
-three-way `CLAUDE.md` split (Phase K) are done. See
-[`apps/api/CLAUDE.md`](../apps/api/CLAUDE.md) and
-[`apps/web/CLAUDE.md`](../apps/web/CLAUDE.md) for the current architecture —
-this file now only tracks what's still genuinely open.
+Перенос с Next.js-only на NestJS + Postgres + Redis **завершён**: Auth, Users, Scenes, Presets,
+Pinterest, Media и Gemini работают в `apps/api`. Текущая архитектура —
+[`apps/api/AGENTS.md`](../apps/api/AGENTS.md) и [`apps/web/AGENTS.md`](../apps/web/AGENTS.md).
+Здесь — только то, что реально открыто. Закрыл задачу или нашёл новую — обнови этот файл в том же
+PR.
 
-## Open work
+## Открытые задачи
 
-### CollaborationModule — not started
+### CollaborationModule — не начат
 
-Live multi-user graph editing (see `DECISIONS.md`'s "Real-time collaborative
-editing" entry — **Redis alone does not solve this**, it only fans WebSocket
-events across instances; the actual conflict-free merging comes from Yjs).
-Deps (`yjs`, `y-protocols`, `socket.io`, `@nestjs/websockets`,
-`@socket.io/redis-adapter`) are already installed in `apps/api` but unused.
-Per `apps/api/CLAUDE.md`, intentionally deferred until it ships alongside
-project/team modules — don't start this in isolation.
+Совместное редактирование графа в реальном времени (см. запись «Совместное редактирование в
+реальном времени» в `DECISIONS.md` — **одного Redis мало**, он только раздаёт WebSocket-события
+между инстансами; бесконфликтное слияние даёт Yjs). Зависимости (`yjs`, `y-protocols`,
+`socket.io`, `@nestjs/websockets`, `@socket.io/redis-adapter`) уже установлены в `apps/api`, но не
+используются. Намеренно отложен до появления модулей проектов/команд — отдельно не начинать.
 
-When it's time, build:
+Что построить, когда придёт время:
 
-- A Socket.IO `Gateway` (`@nestjs/websockets` + `@nestjs/platform-socket.io`),
-  one room per `scene.id`, relaying Yjs sync messages between connected
-  clients.
-- `@socket.io/redis-adapter` wired to the same Redis instance as BullMQ, so
-  the gateway works correctly once there's more than one API instance
-  (cheap to add now since Redis is already provisioned).
-- `y-protocols` awareness for presence/cursor indicators (who's editing
-  what).
-- A snapshot writer: periodically (and on last-client-disconnect) encode the
-  live Yjs document and persist it into the existing `scenes.graph jsonb`
-  column, so reads/exports/version history keep working against plain JSON.
-- **Open design point, resolve before/while building this module:**
-  representing the scene graph as Yjs shared types (`Y.Map`/`Y.Array` per
-  node/edge) is what gives node-level conflict-free merging — decide the
-  exact Yjs-doc-to-jsonb mapping here rather than guessing; this touches
-  `apps/web/src/store/contexts/GraphContext.tsx`'s existing graph shape on
-  the frontend too.
+- Socket.IO `Gateway` (`@nestjs/websockets` + `@nestjs/platform-socket.io`), одна комната на
+  `scene.id`, пересылает Yjs-сообщения синхронизации между клиентами.
+- `@socket.io/redis-adapter` на том же Redis, что и BullMQ, — чтобы gateway работал при нескольких
+  инстансах API.
+- `y-protocols` awareness — присутствие/курсоры (кто что правит).
+- Запись снимков: периодически (и при отключении последнего клиента) кодировать Yjs-документ и
+  сохранять в существующую колонку `scenes.graph jsonb`, чтобы чтение/экспорт/история версий
+  работали с обычным JSON.
+- **Открытый вопрос, решить до или во время работы:** представление графа как Yjs-типов
+  (`Y.Map`/`Y.Array` на ноду/ребро) даёт бесконфликтное слияние на уровне нод — точное отображение
+  Yjs-документа в jsonb решить здесь, а не угадывать; это затрагивает и форму графа во фронтенде
+  (`apps/web/src/store/contexts/GraphContext.tsx`).
 
-### Higgsfield — not ported, may be dropped
+### Higgsfield — не перенесён, возможно, будет удалён
 
-`apps/web/app/api/higgsfield/{soul,motion}/route.ts` still hold the provider
-key client-side; never migrated into `ai-gateway`. Per `apps/api/CLAUDE.md`
-this is deliberate — deprioritized, and may get dropped from the product
-rather than migrated. No action needed unless that decision changes.
+`apps/web/app/api/higgsfield/{soul,motion}/route.ts` — серверные роуты Next с ключом
+`HIGGSFIELD_KEY` в env фронтенда; в `ai-gateway` не переносились. Это намеренно: провайдер
+отложен и, возможно, будет убран из продукта, а не перенесён. Действий не нужно, пока решение не
+изменится.
 
-## Known gaps (out of scope, surface back to the user rather than deciding silently)
+### Типы `@hayverse/api-client` — генерировать из OpenAPI
 
-- Preview-branch Vercel URLs are not in the backend's CORS allowlist yet.
-- Presigned R2 upload URLs are not implemented — uploads relay through the
-  backend for MVP (see [[project_r2_presign_after_collaboration]] — ordered
-  after CollaborationModule above).
-- **R2 bucket read access has no authentication — public bucket, open CORS.**
-  `hayverse-media` serves every object (uploaded _and_ AI-generated, incl.
-  private character/community photos) unauthenticated via the `pub-*.r2.dev`
-  URL; any object's URL — a content-addressed `s3:<uuid>` key, guessable only
-  by brute force — is fetchable by anyone, and CORS was opened with
-  `AllowedOrigins: ["*"]` (2026-08-14) to unblock `urlToBase64()`
-  (`apps/web/src/core/api/gemini/client.ts`) reading reference images
-  client-side for Nano Banana/Veo/Vision calls. Fine for a public-alpha MVP,
-  not for real user data at scale. When this gets addressed (bundle with or
-  after the presigned-upload work above, since both touch the same R2
-  access-pattern): move to **presigned/signed GET URLs** (short-lived,
-  scoped per object, via R2's S3-compatible API) instead of a permanently
-  public bucket, generated by the backend at the same point it already
-  returns `storageKey`/serves scene data — the frontend's `resolveMediaRef`
-  (`apps/web/src/core/mediaRef.ts`) would then need to call the backend for
-  a fresh signed URL instead of doing pure string formatting. Narrow the R2
-  CORS `AllowedOrigins` from `*` to the actual app domains at the same time.
-  Secondary hardening once that's in place: split truly-public assets (e.g.
-  canonized/published film output) into their own public bucket, keep
-  user-private media (raw uploads, in-progress generations) behind signed
-  URLs only; consider a Worker-in-front-of-R2 proxy if per-request auth
-  (not just time-limited signing) is ever needed.
-- No WebSocket/SSE push for AI job status — polling only
-  (`GET /ai/jobs/:id`).
-- No migration path for existing localStorage-based accounts from the
-  pre-backend era.
-- **Orphaned media garbage collection — not implemented.** Deleting a graph
-  node (or a whole scene) today only removes it from `scenes.graph jsonb` /
-  the `scenes` table; the `media_assets` row and its R2 object are never
-  touched, so uploaded/generated media orphans permanently. `MediaService
-.remove()` (`apps/api/src/media/media.service.ts`) already does the actual
-  R2 + row deletion correctly — nothing calls it. Don't wire this as a
-  synchronous cascade off node/scene delete: the same `media_assets` row can
-  be referenced from multiple forks/versions/undo history (git-like
-  fork→PR→merge model), so an immediate cascade risks deleting media another
-  branch still needs. Instead, build a scheduled **mark-and-sweep GC job**:
-  a cron (BullMQ repeatable job, since BullMQ/Redis are already provisioned)
-  that queries all `media_assets`, checks per-row whether the ref still
-  appears in any scene's `graph jsonb` (any fork/version, not just canonical
-  `main`) via a `jsonb` containment/path query — not an incrementally
-  maintained refcount, which drifts — and marks unreferenced rows with an
-  `orphaned_at` timestamp. Hard-delete (via the existing `MediaService
-.remove()`) only after a grace period (e.g. 7 days) past `orphaned_at`, to
-  protect against races (mid-edit saves, undo/redo) and give a recovery
-  window. Log sweep actions for a while before trusting it unattended.
+Сейчас `packages/api-client/src/types.ts` пишется руками и может разойтись с реальным API.
+Генерировать типы из `/api-json` (Swagger) через `openapi-typescript`, клиент оставить тонким —
+тогда контракт не сможет дрейфовать. Не срочно.
+
+### Автодеплой `apps/api` из `main` — по необходимости
+
+Сейчас после merge мейнтейнер вручную запускает `railway up`. Можно подключить сервис `api` на
+Railway к GitHub-репозиторию с ожиданием зелёного CI: merge → CI → деплой → миграции на этапе
+pre-deploy. Тогда обновить разделы о деплое в `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
+`apps/api/README.md`, `apps/api/AGENTS.md` и шаблон PR.
+
+### Проверка миграций в CI
+
+Добавить в job `api` сервис Postgres: `migration:run` на пустой БД плюс `migration:generate` с
+флагом `--check` (проверить, что он есть в TypeORM 1.x) — ловит «поменял сущность, забыл
+миграцию» и сломанные миграции до деплоя.
+
+## Известные пробелы
+
+Вне текущего объёма работ — не решать молча, выносить на обсуждение.
+
+- Preview-URL веток Vercel ещё не в CORS-allowlist бэкенда.
+- Presigned-загрузка в R2 не реализована — в MVP загрузка идёт через бэкенд. Делать после
+  CollaborationModule.
+- **Чтение из R2 без авторизации — публичный бакет, открытый CORS.** `hayverse-media` отдаёт
+  любой объект (загруженный _и_ сгенерированный, включая личные фото персонажей/комьюнити) без
+  авторизации через URL `pub-*.r2.dev`; URL любого объекта (ключ `s3:<uuid>`, угадывается только
+  перебором) доступен кому угодно, а CORS открыт с `AllowedOrigins: ["*"]` (2026-08-14), чтобы
+  `urlToBase64()` (`apps/web/src/core/api/gemini/client.ts`) мог читать референсы на клиенте для
+  вызовов Nano Banana/Veo/Vision. Для публичной альфы допустимо, для реальных пользовательских
+  данных — нет. Когда дойдёт (вместе с presigned-загрузкой или после — обе задачи про доступ к
+  R2): перейти на **presigned/подписанные GET-URL** (короткоживущие, на объект, через
+  S3-совместимый API R2) вместо постоянно публичного бакета; бэкенд выдаёт их там же, где уже
+  возвращает `storageKey`/данные сцены. Тогда `resolveMediaRef` (`apps/web/src/core/mediaRef.ts`)
+  будет запрашивать у бэкенда свежий подписанный URL вместо чистого форматирования строки.
+  Одновременно сузить CORS `AllowedOrigins` с `*` до реальных доменов приложения. Дальше:
+  вынести по-настоящему публичное (например, опубликованные фильмы из канона) в отдельный
+  публичный бакет, личные медиа (сырые загрузки, генерации в работе) держать только за
+  подписанными URL; если понадобится авторизация на каждый запрос (не только ограничение по
+  времени) — прокси на Worker перед R2.
+- Нет push-уведомлений (WebSocket/SSE) о статусе AI-джоб — только опрос `GET /ai/jobs/:id`.
+- **Сборка мусора для осиротевших медиа — не реализована.** Удаление ноды (или целой сцены) сейчас
+  убирает её только из `scenes.graph jsonb` / таблицы `scenes`; строка `media_assets` и объект в
+  R2 не трогаются, загруженные и сгенерированные медиа остаются сиротами навсегда.
+  `MediaService.remove()` (`apps/api/src/media/media.service.ts`) уже правильно удаляет и объект в
+  R2, и строку — его просто никто не вызывает. Не делать синхронный каскад при удалении
+  ноды/сцены: одна строка `media_assets` может использоваться в нескольких форках/версиях/истории
+  undo (модель форк → PR → merge), и немедленный каскад рискует удалить медиа, нужное другой
+  ветке. Вместо этого — **периодическая mark-and-sweep задача**: по расписанию (повторяемая
+  BullMQ-джоба, BullMQ/Redis уже есть) перебрать все `media_assets`, для каждой строки проверить,
+  встречается ли ref в `graph jsonb` любой сцены (любой форк/версия, не только канон) через
+  jsonb-запрос по содержимому/пути — не через поддерживаемый счётчик ссылок, который дрейфует — и
+  помечать неиспользуемые строки меткой `orphaned_at`. Удалять насовсем (через существующий
+  `MediaService.remove()`) только после периода ожидания (например, 7 дней после `orphaned_at`) —
+  защита от гонок (сохранение посреди правки, undo/redo) и окно для восстановления. Первое время
+  только логировать действия sweep, прежде чем доверять ему работу без присмотра.

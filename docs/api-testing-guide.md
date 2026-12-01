@@ -1,63 +1,37 @@
-# Testing the API: Swagger UI and Postman
+# Ручная проверка API через Swagger UI
 
-Two different tools for the same job — poking `apps/api`'s endpoints by hand
-without writing code. Swagger UI is built into the API itself (zero setup,
-always in sync with the code); Postman is a separate desktop app better
-suited to saving requests, building collections, and switching between
-environments (local vs. deployed).
+Swagger UI встроен в `apps/api`: без установки, всегда соответствует коду. Проверять — на
+**локальном** API (docker compose + `bun run start:dev`, см. [README](../README.md#быстрый-старт)),
+не на проде: запросы создают и удаляют реальные данные.
 
-## Swagger UI
+## Запуск
 
-1. Start the API (`bun run start:dev` in `apps/api`, or just `npm run dev`
-   from the repo root once it's wired into the root scripts).
-2. Open **http://localhost:4175/api** in a browser. Once deployed to
-   Railway, the same path works on the public URL (e.g.
-   `https://<your-app>.up.railway.app/api`).
-3. You'll see every endpoint grouped by controller (`scenes`, `health`, ...).
-   Click one to expand it — it shows the HTTP method, path, and (for
-   POST/PATCH) the expected request body shape, generated straight from the
-   DTO classes (`CreateSceneDto`, `UpdateSceneDto`, ...).
-4. Click **"Try it out"** on any endpoint. Editable fields/a JSON body editor
-   appear.
-5. Fill in the body — Swagger pre-fills an example from the DTO's
-   `@ApiProperty({ example: ... })` decorators where present.
-6. Click **"Execute"**. Swagger shows the actual `curl` command it ran, the
-   response status code, response body, and response headers — all inline,
-   no separate tool needed.
+1. Поднять API: из `apps/api/` — `docker compose up -d`, затем `bun run start:dev`.
+2. Открыть **http://localhost:4175/api**.
+3. Эндпоинты сгруппированы по контроллерам (`scenes`, `presets`, `media`, `auth`, …). Раскрыть
+   эндпоинт — видны метод, путь и (для POST/PATCH) форма тела запроса, сгенерированная из
+   DTO-классов (`CreateSceneDto`, `UpdateSceneDto`, …).
+4. **Try it out** → заполнить поля/тело (Swagger подставляет пример из
+   `@ApiProperty({ example: ... })`, если он есть) → **Execute**. Ниже — выполненная команда
+   `curl`, статус, тело и заголовки ответа.
 
-Worked example — create then fetch a scene:
+## Авторизация
 
-1. Expand `POST /scenes` → Try it out → replace the body with:
+Роуты с замком требуют JWT (`Authorization: Bearer <токен>`):
+
+1. `POST /auth/signup` (новый пользователь) или `POST /auth/login` → Try it out → Execute.
+2. Скопировать `token` из ответа.
+3. Кнопка **Authorize** вверху страницы → вставить токен (без слова `Bearer`) → Authorize.
+4. Теперь защищённые роуты (`/media`, `/pinterest/*`, `/auth/me`) отправляются с токеном. Токен
+   живёт `JWT_EXPIRES_IN` (локально — 30 дней), при перезагрузке страницы его нужно ввести заново.
+
+## Пример: создать и получить сцену
+
+1. `POST /scenes` → Try it out → тело:
     ```json
-    { "title": "Test Scene", "graph": { "nodes": [], "edges": [] } }
+    { "title": "Тестовая сцена", "graph": { "nodes": [], "edges": [] } }
     ```
-    → Execute. Copy the `"id"` from the response.
-2. Expand `GET /scenes/{id}` → Try it out → paste that id → Execute.
+    → Execute. Скопировать `"id"` из ответа.
+2. `GET /scenes/{id}` → Try it out → вставить id → Execute.
 
-The raw machine-readable spec (what Swagger UI is rendering) lives at
-**http://localhost:4175/api-json** — that's the URL to hand to Postman below.
-
-## Postman
-
-1. Open Postman → **File → Import**.
-2. Choose the **Link** tab, paste `http://localhost:4175/api-json`, and
-   import. Postman reads the OpenAPI spec and auto-creates a full collection
-   — one request per endpoint, with example bodies already filled in from the
-   DTOs.
-3. Set up an **environment** so you can switch between local and deployed
-   without editing every request:
-    - Click the environment dropdown (top-right) → **Add**.
-    - Name it e.g. "Local", add a variable `baseUrl` = `http://localhost:4175`.
-    - Add a second environment "Railway" with `baseUrl` = your deployed URL.
-    - In the imported collection's requests, the base URL is usually already
-      templated as `{{baseUrl}}` (Postman does this automatically from an
-      OpenAPI import) — if not, edit one request's URL to use `{{baseUrl}}`
-      instead of the hardcoded host, then right-click the collection → "Edit"
-      → find/replace across all requests.
-4. Pick your environment from the dropdown, open any request (e.g.
-   `POST /scenes`), check the **Body** tab has the JSON you want, and hit
-   **Send**. Response, status, and timing show in the panel below.
-
-Since the collection is generated from the live spec, re-import it (same
-Link import, same steps) whenever endpoints change rather than hand-editing
-requests to match — keeps it from drifting out of sync with the API.
+Машиночитаемая спецификация (то, что рисует Swagger UI) — **http://localhost:4175/api-json**.

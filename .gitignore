@@ -23,7 +23,7 @@ desktop.ini
 .env*.local
 
 # Vercel CLI project link (repo root — CLI must run from here, not apps/web,
-# see docs/backend-bootstrap.md Phase C). Per-machine, not shared.
+# see AGENTS.md). Per-machine, not shared.
 .vercel/
 
 # Node

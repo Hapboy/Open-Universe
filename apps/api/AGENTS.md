@@ -2,7 +2,7 @@
 
 Бэкенд Hayverse. Общая картина монорепо — [../../AGENTS.md](../../AGENTS.md); запуск, env,
 миграции и тесты — [README.md](README.md). Решения и их обоснование — `docs/DECISIONS.md`,
-статус переноса на бэкенд — `docs/backend-bootstrap.md`.
+открытые задачи бэкенда — `docs/backend-todo.md`.
 
 ## Стек
 
@@ -83,7 +83,7 @@ AI-джобы. Swagger — `@nestjs/swagger`, UI на `/api`.
 9. **Клиент** — в том же PR обновить `packages/api-client`: метод в `src/client.ts`, типы в
    `src/types.ts`, экспорт в `src/index.ts`, тест в `src/client.test.ts`. Фронтенд вызывает
    эндпоинт только через него.
-10. **Доки** — `docs/backend-bootstrap.md`, если закрывает задачу; `docs/DECISIONS.md`, если
+10. **Доки** — `docs/backend-todo.md`, если закрывает задачу; `docs/DECISIONS.md`, если
     принято архитектурное решение.
 
 Асинхронная AI-операция (долгая генерация): контроллер ставит джобу через `JobsService.enqueue()` и

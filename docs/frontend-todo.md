@@ -1,197 +1,140 @@
-# Frontend TODO
+# Фронтенд — бэклог
 
-Running scratchpad for frontend work planned across future sessions — not
-started yet unless noted otherwise. Add to this freely; it's not a decision
-log (see `DECISIONS.md` for those) or a formal spec, just a place to not
-lose track of things between sessions.
+Что запланировано во фронтенде; если не отмечено иное — не начато. Это не лог решений (он в
+`DECISIONS.md`) и не спецификация — просто место, где ничего не теряется между задачами.
+Сделанное отсюда удаляется в том же PR.
 
-## Node Editor
+## Принцип: логика отдельно от разметки и стилей
 
-- ~~Edge selection sometimes deletes the connected node too~~ — fixed
-  2026-08-16: added `onEdgeClick` on `<ReactFlow>` in `NodeEditor.tsx` that
-  calls `selectNode(null)`, mirroring `onPaneClick`.
+Раскладки, варианты и версии дизайна будут меняться (см. «Редизайн» и «Варианты раскладок»
+ниже), поэтому поведение должно жить отдельно от вида: состояние, эффекты, вызовы API — в
+headless-хуках и чистых функциях, компоненты — раскладки поверх них, стили — только в CSS Modules
+на токенах. Подробности и примеры в коде — `apps/web/AGENTS.md`.
 
-- ~~New node lands in the middle of the graph instead of where you
-  double-clicked, once the canvas has been panned~~ — fixed 2026-08-16:
-  dropped the `Math.max(0, x)`/`Math.max(0, y)` clamp in `GraphContext.tsx`'s
-  `createNode`, now just `{ x, y }`.
+## Таймлайн / сцены
 
-## Timeline / Scenes
+- **При перезагрузке, если последняя активная (или указанная в `?scene=`) сцена не первая в
+  списке, канвас и таймлайн на мгновение показывают _первую_ сцену, а потом переключаются на
+  нужную.** Найдено 2026-08-16 при исправлении мигания «Сцен пока нет» (см.
+  `seedFromPrefetched` / mount-эффект в `GraphContext.tsx`). То исправление синхронно засевает
+  `sceneGraphs`/`nodes`/`edges`/`activeSceneId` из списка сцен, предзагруженного на сервере в
+  `page.tsx`, чтобы таймлайн при первой отрисовке не показывал «сцен пока нет», — но засев всегда
+  берёт `prefetched[0].id` как временную активную сцену: настоящий выбор (параметр `?scene=`,
+  затем `hv_active_scene_id` в localStorage, см. `resolveActiveSceneId`) требует браузерных API,
+  недоступных при SSR и первой гидратации. Mount-эффект сразу после монтирования находит
+  настоящую сцену и переключается на неё через `loadSceneIntoState`, но если она не `scenes[0]`,
+  пользователь на мгновение видит канвас первой сцены — мигание «в пустоту» сменилось миганием «не
+  на ту сцену». Не исправлено: на сервере нельзя прочитать localStorage, поэтому настоящий фикс —
+  либо смириться с миганием в этом одном случае, либо сделать выбор активной сцены доступным
+  синхронно (например, читать `?scene=` из серверных `searchParams` в `page.tsx` — но id из
+  localStorage на сервере всё равно не узнать).
 
-- **On reload, if your last-active (or `?scene=`-linked) scene isn't the
-  first one in the list, the canvas/Timeline briefly show the _first_ scene
-  before swapping to the real one.** Found 2026-08-16 while fixing the
-  "Сцен пока нет" flash (see `GraphContext.tsx`'s `seedFromPrefetched`/mount
-  effect). That fix seeds `sceneGraphs`/`nodes`/`edges`/`activeSceneId`
-  synchronously from `page.tsx`'s server-prefetched scene list so the
-  Timeline never renders "no scenes yet" on first paint — but the seed
-  always picks `prefetched[0].id` as a placeholder active scene, since the
-  real choice (`?scene=` URL param, then `hv_active_scene_id` in
-  localStorage, see `resolveActiveSceneId`) needs browser APIs unavailable
-  during SSR/first hydration. The mount effect re-resolves the real scene
-  and swaps to it via `loadSceneIntoState` right after mount — but if that
-  resolved scene differs from `scenes[0]`, the user visibly sees scene 1's
-  canvas for one moment before the swap, trading the old "flash to empty"
-  bug for a "flash to the wrong scene" one whenever they aren't already on
-  the first scene. Not fixed yet — no clean way to resolve `?scene=`/
-  localStorage server-side (Next server components don't see localStorage,
-  and would need the URL forwarded some other way), so a real fix likely
-  means either accepting the first-scene flash only for that one case, or
-  finding a different way to make the real active-scene choice available
-  synchronously (e.g. reading `?scene=` from `page.tsx`'s own server-side
-  `searchParams`, though that still leaves localStorage's own stored id
-  unresolved server-side).
+## Параметры генеративных нод
 
-## Generative Node Params
+- **Ребро вниз по графу всегда получает первую сгенерированную картинку, даже если слайдер истории
+  стоит на другом варианте.** Проявилось 2026-08-17 после поддержки нескольких картинок в Nano
+  Banana, но существовало и раньше (повторный запуск всегда оставлял в `resolved` новейший
+  результат, где бы ни стоял слайдер). Исправление — чтобы `resolved` следовал за
+  `currentHistoryRef`, а не за сырым результатом запуска, то есть пересчитывать потребителей при
+  каждой прокрутке слайдера; это реальное изменение того, когда граф пересчитывается. Отложено,
+  пока не понадобится «встать на вариант 3 и прогнать сцену с ним».
 
-- ~~**Nano Banana can return multiple images per request, but the backend only
-  keeps the first one.**~~ — fixed 2026-08-17: `runNanoBanana` now
-  `.filter()`s every `inlineData` part and returns `string[]`; the route
-  answers `{ dataUrl, dataUrls }` (singular kept for the window where
-  `apps/web` has deployed but `apps/api` hasn't been `railway up`'d);
-  `appendGenerationHistoryMany` appends all of them to one history stream in a
-  single store write. The standalone node's extras travel on a
-  `multiOutputs` side channel (`core/graph.ts`) since a pin can only carry one
-  value — downstream edges still get the first image. Deliberately _not_
-  added: a "generate N" fan-out of parallel requests; multi-image stays
-  whatever the model chooses to return for a prompt.
+- **Среди сущностей генерация пока только у персонажа.** Цель — раздел «Генерация» **везде, где
+  можно загрузить или выбрать фото**: каждая нода-сущность с `PhotoPreview` (локация, одежда,
+  здание, мебель, искусство, транспорт, …) должна получить тот же блок — поля nano-banana, свою
+  историю, «Принять в фото». Части по замыслу задаются на тип (слайс `photoGen` +
+  `characterVisualKeys` + регистрация в `ENTITY_GENERATION_NODE_TYPES`/`ENTITY_VISUAL_KEYS`),
+  поэтому добавление типа — это в основном объявить его визуальные ключи и предмет промпта и
+  добавить в `ENTITY_GENERATION_NODE_TYPES`. Персонаж был первым как проверка подхода; открыт
+  только порядок и формулировки промптов по типам, а не вопрос «делать ли».
 
-- **A downstream edge always gets the first generated image, even when the
-  history slider is parked on another variant.** Surfaced 2026-08-17 by the
-  multi-image work above, but it predates it (a re-run has always left
-  `resolved` holding the newest result regardless of where the slider sits).
-  Fixing it means making `resolved` follow `currentHistoryRef` rather than the
-  raw run output — i.e. re-resolving downstream consumers on every scrub,
-  which is a real change to when the graph recomputes. Left alone until
-  someone actually wants "park on variant 3, then run the scene with it".
+- **Теги у фото.** У `EntityPhoto` есть `caption` + `role` (`PHOTO_ROLES`); свободные
+  `tags: string[]` встанут без новой миграции, если таксономия когда-нибудь понадобится. Пока не
+  делаем — теги никто не использует, и для них нужен UI с автодополнением.
 
-- **Generation is character-only among entity types — for now.** The intent
-  is that the «Генерация» section eventually exists **everywhere photos can be
-  uploaded or picked**: every entity node rendering `PhotoPreview`
-  (location, clothing, building, furniture, art, transport, …) should get the
-  same block — nano-banana fields, own history, «Принять в фото» — not just
-  character. The pieces are per-type by design (`photoGen` slice +
-  `characterVisualKeys` + `ENTITY_GENERATION_NODE_TYPES`/`ENTITY_VISUAL_KEYS`
-  registration), so each addition is mostly declaring that type's visual keys
-  and a prompt subject, then adding it to `ENTITY_GENERATION_NODE_TYPES`.
-  Character shipped first as the proving ground; the remaining decision is
-  ordering and per-type prompt wording, not whether to do it.
+- **Лента миниатюр не прокручивается к только что добавленному фото.** `.thumbnailsList` в
+  `PhotoPreview.module.css` — `max-height: 100px; overflow-y: auto`, поэтому начиная примерно с
+  третьего ряда новое фото оказывается вне видимости, хотя обложка/превью обновляются.
 
-- **`photoMeta`-style tags.** `EntityPhoto` carries `caption` + `role`
-  (`PHOTO_ROLES`); a freeform `tags: string[]` would slot in without another
-  migration if a taxonomy ever earns its keep. Skipped for now — nothing
-  consumes tags, and they need autocomplete UI to be usable.
+- **Выпадающий список моделей в `gemini_vision` показывает все модели Gemini, а не только
+  умеющие vision, — API не позволяет фильтровать по модальности.** Проверено 2026-08-08:
+  `GeminiVisionParams` использует тот же `useGeminiModels`/`geminiApiClient.listModels()`, что и
+  `GeminiTextParams` (общий кэш уровня модуля в `client.ts`), а `listModels` на бэкенде
+  (`apps/api/src/ai-gateway/gemini/gemini.service.ts`) вызывает `models.list()` Google. Тип `Model`
+  в SDK `@google/genai` не содержит поля модальности (нет `supportsVision`/`inputModalities`),
+  только `supportedActions` (по нему уже фильтруем). Спросить у Google «только vision-модели»
+  нельзя — это один общий список, как и в выборе моделей самого AI Studio. Пользователь может
+  выбрать текстовую модель в Vision-ноде и узнать об этом только по ошибке `generateVision`.
+  Варианты: захардкоженный список разрешённых/исключённых (дёшево, но дрейфует по мере выхода
+  новых моделей) или оставить как есть. Не решено.
 
-- **The thumbnail strip doesn't scroll a newly added photo into view.**
-  `PhotoPreview.module.css`'s `.thumbnailsList` is
-  `max-height: 100px; overflow-y: auto`, so past ~2 rows a freshly added photo
-  lands out of sight even though the cover/preview does update.
+## Редизайн — через Claude Design
 
-- **`gemini_vision`'s model dropdown shows every Gemini model, not just
-  vision-capable ones — no API to filter by modality.** Checked
-  2026-08-08: `GeminiVisionParams` uses the same `useGeminiModels`/
-  `geminiApiClient.listModels()` as `GeminiTextParams` (shared module-level
-  cache in `client.ts`), and the backend's `listModels`
-  (`apps/api/src/ai-gateway/gemini/gemini.service.ts:67-78`) calls Google's
-  `models.list()` — confirmed via the `@google/genai` SDK's `Model` type
-  (`node_modules/@google/genai/dist/genai.d.ts:9895`) that the response has
-  no modality field at all (no `supportsVision`/`inputModalities`), only
-  `supportedActions` (action verbs like `generateContent`, already filtered
-  on). So there's no server-side way to ask Google for "vision-only" models
-  — it's one undifferentiated list for the whole API, same as what Google's
-  own AI Studio model picker shows. A user can currently pick a text-only
-  model in the Vision node and only find out it doesn't work when
-  `generateVision` errors at runtime. Two options if this is worth fixing:
-  a hardcoded allowlist/exclusion pattern (cheap, but a hand-maintained list
-  that drifts as Google ships new models), or leave as-is and accept the
-  runtime-error UX. Not acted on yet — no clear preference expressed either
-  way.
+Не начат — **ждёт визуальных референсов.** Когда они появятся, по порядку:
 
-## Redesign — Claude Design pipeline
+1. По референсам составить направление дизайна процессом скилла `frontend-design`: компактный
+   план (4–6 именованных цветов, 2 шрифта, концепция раскладки, один фирменный элемент),
+   сверенный с типичными «AI-дизайн» шаблонами, прежде чем что-то строить. Сначала показать план на
+   согласование.
+2. Выбрать 2–3 пилотных компонента, чтобы проверить процесс до того, как трогать весь набор, —
+   кандидаты: Button, SelectField, одна карточка сущности. Самодостаточные, без контекст-
+   провайдеров, поэтому их безопасно смотреть изолированно.
+3. Сделать изолированные HTML-превью пилотов (варианты/состояния на карточку, первая строка —
+   маркер `<!-- @dsCard group="…" -->`).
+4. `DesignSync`: `create_project` (только при первой синхронизации — создаёт проект дизайн-системы)
+   → `finalize_plan` → `write_files`, отправка пилотов в claude.ai/design.
+5. Посмотреть и поправить визуально в claude.ai/design.
+6. Прочитать изменения обратно и перенести в настоящие компоненты (`apps/web/src/ui/components/`,
+   CSS Modules/TSX) — источник истины остаётся в репозитории, а не в Claude Design.
+7. После одобрения пилотов прокатывать то же направление по остальным компонентам постепенно —
+   никогда не заменять всё разом (ограничение самого `DesignSync`, а не только предпочтение).
 
-Not started — **blocked on Vahan supplying visual references.** Once they
-land, run in order:
+Инструменты готовы: `frontend-design@claude-plugins-official` включён на уровне проекта
+(`.claude/settings.json`); доступ к `DesignSync` проверен (`list_projects` работает, проектов
+пока нет — первый создаётся на шаге 4).
 
-1. Draft a design direction from the references using the `frontend-design`
-   skill's process: a compact plan (4-6 named colors, 2 typefaces, a layout
-   concept, one signature element), checked against generic-AI-design
-   defaults before anything gets built. Present the plan for approval first.
-2. Pick 2-3 pilot components to prove the pipeline before touching the whole
-   registry — candidates: Button, SelectField, one entity card. Self-
-   contained, no context providers needed, so they're safe to preview in
-   isolation.
-3. Build isolated preview HTML for the pilots (variants/states shown per
-   card, first-line `<!-- @dsCard group="…" -->` marker).
-4. `DesignSync`: `create_project` (first sync only — creates the design-
-   system project) → `finalize_plan` → `write_files`, pushing the pilots to
-   claude.ai/design.
-5. Review/tweak visually in claude.ai/design.
-6. Read back whatever changed and port it into the real components
-   (`apps/web/src/ui/components/`, CSS Modules/TSX) — the repo stays the
-   source of truth, not Claude Design.
-7. Once the pilots are approved, roll the same direction through the rest of
-   the component registry incrementally — never a wholesale replace
-   (`DesignSync`'s own constraint, not just a preference).
+Намеренно отложено: система тем/скинов (подменяемые токены цветов/шрифтов/отступов для разных
+визуальных идентичностей). Сейчас в объёме только раскладки — см. следующий раздел.
 
-Tooling already in place: `frontend-design@claude-plugins-official` enabled
-at project scope (`.claude/settings.json`, 2026-08-24); `DesignSync` account
-access confirmed live (`list_projects` succeeded, zero projects yet — the
-first project gets created at step 4). Figma MCP is also available this
-session but out of scope for this repo — earmarked for a different future
-project that already has Figma files.
+## Варианты раскладок — headless-архитектура компонентов (пилот: нода «Персонаж»)
 
-Explicitly deferred from this pass: a skin/theming system (swappable color/
-type/spacing tokens for multiple visual identities). Only layouts are in
-scope for now — see the next section.
+Не начато — не зависит от редизайна, можно начать в любой момент. **Цель:** рендерить одну и ту
+же ноду/сущность несколькими структурно разными раскладками (например, нынешняя компактная
+карточка в графе и полноценная панель-инспектор/drawer), не размножая логику под каждую. Это _не_
+про скины/темы (токены/цвета) — это отдельная, отложенная ось (см. выше).
 
-## Layout variants — headless component architecture (pilot: Character node)
+**Почему сначала персонаж:** он затрагивает оба слоя, которые надо разделить, — общую оболочку
+ноды (`NodeCard.tsx`) и форму параметров конкретного типа (`CharacterParams` в
+`EntityParams.tsx`), — поэтому показателен для рефакторинга, который со временем понадобится
+остальным типам нод.
 
-Not started — independent of the redesign pipeline above, can begin any
-time. **Goal:** support rendering the same node/entity as multiple
-structurally different layouts (e.g. today's compact graph card vs. a full
-inspector panel/drawer) without forking logic per layout. This is _not_
-about skinning/theming (tokens/colors) — that's the separate, deferred axis
-noted above.
+Что сейчас связано и надо развязать:
 
-**Why Character first:** it touches both layers that need splitting — the
-generic node shell (`NodeCard.tsx`) and a type-specific params form
-(`CharacterParams` in `EntityParams.tsx`) — so it's representative of the
-refactor the other 22 node types will eventually need.
+- `NodeCard.tsx` смешивает обвязку React Flow (`Handle`/`Position`/`useUpdateNodeInternals`),
+  получение данных из контекстов (`useGraphContext`, `useNarrativeContext`,
+  `useGenerationHistory`) и собственно JSX карточки (шапка, порты, слайдер медиа, навигация по
+  истории, меню) в одном компоненте. Нет шва, чтобы отрисовать данные той же ноды не карточкой.
+- `CharacterParams` (и остальные `*Params` в `EntityParams.tsx`) уже отделяют _привязки_ полей от
+  JSX через `useNodeParamsForm` (`control`/`isFieldValid`), но визуальное расположение полей
+  (группировка, порядок, вертикальная раскладка) захардкожено в той же функции, что владеет
+  привязками.
 
-Current coupling to undo:
+Задачи:
 
-- `NodeCard.tsx` mixes React Flow wiring (`Handle`/`Position`/
-  `useUpdateNodeInternals`), graph-context data fetching (`useGraphContext`,
-  `useNarrativeContext`, `useGenerationHistory`), and the actual card JSX
-  (header, ports, media slider, history nav, menu) in one component. There's
-  no seam to render the same node's data in a non-card shape.
-- `CharacterParams` (and the other `*Params` functions in
-  `EntityParams.tsx`) already separate field _bindings_ from JSX via
-  `useNodeParamsForm` (`control`/`isFieldValid`, react-hook-form-ish) — but
-  the visual arrangement of fields (grouping, order, stacked layout) is
-  hardcoded in the same function that owns the bindings.
-
-Tasks:
-
-1. Extract a headless `useNodeCardData(id)` hook out of `NodeCard.tsx` —
-   everything currently pulled from context plus derived state (`resolved`,
-   connected entities, running state, actions like `runNode`/
-   `duplicateNode`/`deleteNode`/`renameNode`/`updateNodeParam`) with zero
-   JSX. `NodeCard.tsx` becomes one _consumer_ of it (today's React Flow
-   card), not the owner of the logic.
-2. Do the same for a single params form: split `useNodeParamsForm`'s output
-   (field bindings/validity) from field _layout_. Introduce a small field-
-   descriptor shape (label, control type, validation) that a layout
-   component renders — so "CharacterParams the data contract" and
-   "CharacterParams the stacked-form JSX" become two separate things.
-3. Build one alternate layout for Character only (e.g. an inspector-panel/
-   drawer variant) consuming the same two headless hooks, to prove the split
-   actually decouples logic from presentation before generalizing.
-4. Once proven on Character, roll the same `useNodeCardData` + field-
-   descriptor split through the other entity types that already share
-   `useNodeParamsForm` (Location, Clothing, Building, Artwork, Furniture,
-   Music, Script, Storyboard, Transport) — mechanical once the pattern
-   exists.
-5. No layout-selection UI/registry yet — out of scope until there are ≥2
-   real layouts to actually choose between. Don't build the switcher
-   speculatively ahead of that.
+1. Вынести headless-хук `useNodeCardData(id)` из `NodeCard.tsx` — всё, что сейчас берётся из
+   контекстов, плюс производное состояние (`resolved`, подключённые сущности, состояние запуска,
+   действия `runNode`/`duplicateNode`/`deleteNode`/`renameNode`/`updateNodeParam`), без JSX.
+   `NodeCard.tsx` становится одним из _потребителей_ (нынешняя карточка React Flow), а не
+   владельцем логики.
+2. То же для одной формы параметров: отделить результат `useNodeParamsForm` (привязки полей,
+   валидность) от _раскладки_ полей. Ввести небольшое описание поля (лейбл, тип контрола,
+   валидация), которое рендерит layout-компонент, — чтобы «CharacterParams как контракт данных» и
+   «CharacterParams как JSX вертикальной формы» стали двумя разными вещами.
+3. Построить одну альтернативную раскладку только для персонажа (например, панель-инспектор/drawer)
+   поверх тех же двух headless-хуков — доказать, что разделение действительно отвязывает логику от
+   представления, прежде чем обобщать.
+4. После проверки на персонаже прокатить то же разделение `useNodeCardData` + описание полей по
+   остальным типам сущностей на `useNodeParamsForm` (локация, одежда, здание, искусство, мебель,
+   музыка, сценарий, раскадровка, транспорт) — механическая работа, когда паттерн есть.
+5. UI/реестра выбора раскладки пока не делать — вне объёма, пока не появится ≥2 реальных
+   раскладки, между которыми выбирать.
