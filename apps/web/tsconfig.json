@@ -22,5 +22,5 @@
         ".next/types/**/*.ts",
         ".next/dev/types/**/*.ts"
     ],
-    "exclude": ["dist", ".next", "prototypes", "node_modules"]
+    "exclude": ["dist", ".next", "node_modules"]
 }
