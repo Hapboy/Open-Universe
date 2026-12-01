@@ -76,7 +76,8 @@ AI-джобы. Swagger — `@nestjs/swagger`, UI на `/api`.
    `501`, если ключа нет (как `GEMINI_KEY`).
 7. **Миграция** — при поднятом docker compose:
    `bun run migration:generate src/database/migrations/<ИмяМиграции>`, прочитать сгенерированный
-   файл, `bun run migration:run`. Никогда не `synchronize`.
+   файл, `bun run migration:run`. Никогда не `synchronize`. Миграция должна быть обратно
+   совместимой — правила в [README.md](README.md#миграции).
 8. **Тесты** — e2e в `test/<module>.e2e-spec.ts` (по образцу `scenes.e2e-spec.ts`), unit —
    `*.spec.ts` рядом с кодом.
 9. **Клиент** — в том же PR обновить `packages/api-client`: метод в `src/client.ts`, типы в
@@ -104,8 +105,9 @@ bun run test:e2e   # нужен docker compose
 ## Деплой
 
 **Автодеплоя нет.** После merge изменений, которые должны попасть на прод, мейнтейнер вручную
-запускает `railway up` из `apps/api/` (и при необходимости применяет миграции к прод-БД). В
-отличие от `apps/web`, который деплоится на Vercel автоматически при push в `main`.
+запускает `railway up` из `apps/api/`; миграции применяются автоматически Pre-deploy Command'ом
+Railway (`bun run migration:run`). В отличие от `apps/web`, который деплоится на Vercel
+автоматически при push в `main`.
 
 В `.env.local` — только локальные значения: миграции, запущенные отсюда, идут в БД из
 `.env.local`.

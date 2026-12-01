@@ -88,7 +88,7 @@ Docker-томах; `docker compose down -v` удаляет и их).
 
 - **`apps/web`** → Vercel, автоматически при push в `main` (то есть после merge PR).
 - **`apps/api`** → Railway, **без автодеплоя**: после merge мейнтейнер вручную запускает
-  `railway up` из `apps/api/`.
+  `railway up` из `apps/api/`. Миграции БД применяются автоматически перед запуском новой версии.
 
 Прямого push в `main` нет — только через PR, см. [CONTRIBUTING.md](CONTRIBUTING.md).
 

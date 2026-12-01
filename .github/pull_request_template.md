@@ -9,7 +9,7 @@
 ## Чек-лист
 
 - [ ] Документы обновлены (`docs/features.md`, `docs/backend-bootstrap.md`, `docs/DECISIONS.md`, карта в `AGENTS.md`) — или не требуется
-- [ ] Миграция добавлена и проверена локально — или схема БД не менялась
+- [ ] Миграция добавлена, обратно совместима, проверена локально (run → revert → run) — или схема БД не менялась
 - [ ] `packages/api-client` обновлён — или эндпоинты не менялись
 - [ ] После merge нужен `railway up` (изменён `apps/api`)
 - [ ] Проверено локально (`npm run dev` + `bun run start:dev`; для `apps/api` — typecheck, eslint, тесты)
