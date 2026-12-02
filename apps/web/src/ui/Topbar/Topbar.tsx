@@ -11,7 +11,7 @@ export function Topbar() {
     const toggleFullscreen = useFullscreenToggle(() => document.getElementById("app"));
     // A graph run drives every AI node in the scene, so it's gated like the
     // individual generate buttons. Free/local nodes are unaffected — they
-    // resolve reactively without this button (see graphExecution.ts's autoMode).
+    // resolve reactively without this button (see useGraphExecution.ts's autoMode).
     const requireAuth = useRequireAuth();
 
     return (

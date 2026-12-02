@@ -1,7 +1,7 @@
 // Pure bookkeeping shared by every node's generation history — the
 // standalone Gemini nodes' node.data.generation (NodeCard.tsx,
-// graphExecution.ts) and output_scene's per-stage node.data.generation.image/
-// .video (UtilParams.tsx's OutputParams). No React/store concerns here:
+// useGraphExecution.ts) and output_scene's per-stage node.data.generation.image/
+// .video (OutputParams.tsx). No React/store concerns here:
 // callers own where the resulting GenerationHistoryState gets written
 // (node.data.generation directly for a standalone node,
 // node.data.generation.image/.video for output_scene) and how many store

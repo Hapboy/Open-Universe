@@ -20,5 +20,5 @@ export const furnitureDefaults: FurnitureNodeParams = {
     ...entityIdentityDefaults,
     ...entityPhotoDefaults,
     inFrame: true,
-    density: 1, // matches the RangeField's own min in EntityParams.tsx
+    density: 1, // matches the RangeField's own min in FurnitureParams.tsx
 };

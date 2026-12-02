@@ -21,7 +21,12 @@ import {
     type OnEdgesChange,
     type OnNodesChange,
 } from "@xyflow/react";
-import { ENTITY_NODE_TYPES, NODE_TEMPLATES, type NodeTemplate } from "@/data/nodes.ts";
+import {
+    ENTITY_NODE_TYPES,
+    MAX_TEXT_INPUTS,
+    NODE_TEMPLATES,
+    type NodeTemplate,
+} from "@/data/nodes.ts";
 import { ENTITY_PARAM_DEFAULTS } from "@/schemas/entities/schemas.ts";
 import { GEMINI_PARAM_DEFAULTS } from "@/schemas/gemini/schemas.ts";
 import type { NodeParams, NodeRef, Port, TimelineScene } from "@/types.ts";
@@ -30,23 +35,22 @@ import type { Scene } from "@hayverse/api-client";
 import type { SceneOutput } from "@/core/graph.ts";
 import { useToastContext } from "@/store/contexts/ToastContext.tsx";
 import { useUserContext } from "@/store/contexts/UserContext.tsx";
-import { readRaw, removeKey, writeRaw } from "@/core/browserStorage.ts";
+import { readRaw, removeKey, writeRaw } from "@/utils/browserStorage.ts";
 import { buildPhotoPorts } from "@/core/characterPorts.ts";
 import { MAX_ENTITY_PHOTOS } from "@/schemas/entities/schemaHelpers.ts";
 import type { EntityPhoto } from "@/schemas/entities/schemaHelpers.ts";
 import { hayverseApiClient } from "@/core/api/hayverse/client.ts";
-import { useGraphExecution } from "@/store/contexts/graphExecution.ts";
-import { useGraphHistory } from "@/store/contexts/graphHistory.ts";
+import { useGraphExecution } from "@/store/hooks/useGraphExecution.ts";
+import { useGraphHistory } from "@/store/hooks/useGraphHistory.ts";
 
 const ACTIVE_SCENE_KEY = "hv_active_scene_id";
 const TIMELINE_DURATION_KEY = "hv_timeline_duration";
 const SHOW_MONTAGE_MONITOR_KEY = "hv_show_montage_monitor";
 const DEFAULT_TOTAL_DURATION = 60; // 01:00 in seconds
 const MAX_REFERENCE_IMAGES = 14; // Nano Banana's own API limit
-const MAX_TEXT_INPUTS = 8; // text_prompt's own dynamic-field cap
 const MAX_ENTITY_INPUTS = 20; // output_scene's own dynamic entity-pin cap, across all kinds
 // Pure view-state data flags (setNodeField) — no content/semantic meaning,
-// so they're excluded from undo history (see graphHistory.ts usage below).
+// so they're excluded from undo history (see useGraphHistory.ts usage below).
 const UI_ONLY_FIELD_KEYS = new Set<keyof NodeParams>([
     "showJsonPreview",
     "pinLabelsWide",

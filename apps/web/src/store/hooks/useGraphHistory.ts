@@ -72,7 +72,7 @@ export function useGraphHistory({
     // event-handler-triggered mutator runs; only exception is two mutators
     // called back-to-back in the same synchronous handler with no render in
     // between, where the second may see a one-step-stale baseline — a minor
-    // granularity edge case, not a correctness bug (see e.g. UtilParams.tsx's
+    // granularity edge case, not a correctness bug (see e.g. OutputParams.tsx's
     // handleTrackChange, two updateNodeParam calls in one click handler).
     const liveRef = useRef({ nodes, edges, selectedNodeId, activeSceneId });
     useLayoutEffect(() => {

@@ -21,7 +21,7 @@ export const AI_MODEL_NODE_TYPES: readonly NodeType[] = [
 
 // The 6 Gemini node types that keep a browsable per-node generation
 // history (history/idx/paramsHistory in node.data.generation, persisted via
-// graphExecution.ts's appendGeneratedRef) — the 3 Higgsfield types in
+// useGraphExecution.ts's appendGeneratedRef) — the 3 Higgsfield types in
 // AI_MODEL_NODE_TYPES above don't have this yet.
 export const HISTORY_NODE_TYPES: Set<NodeType> = new Set([
     "gemini_text",
@@ -42,7 +42,7 @@ export const RICH_ENTITY_NODE_TYPES: Set<NodeType> = new Set([
 ]);
 
 // Entity node types that can generate their own reference photo (Nano Banana,
-// prompted from the entity itself — see EntityParams.tsx's CharacterParams and
+// prompted from the entity itself — see CharacterParams.tsx and
 // core/scenePrompt.ts's entityFromNode). They keep a generation history in
 // node.data.generation like the standalone Gemini nodes, but drive it from
 // their own params panel rather than a run button, and their variants only
@@ -80,6 +80,10 @@ export interface NodeTemplate {
     // `*Defaults` objects, sourced by GraphContext.tsx's templateParams.
     params?: Record<string, unknown>;
 }
+
+// text_prompt's cap on user-added text input pins (GraphContext enforces it,
+// TextParams shows it).
+export const MAX_TEXT_INPUTS = 8;
 
 export const NODE_TEMPLATES = {
     pinterest_board: {
@@ -222,7 +226,7 @@ export const NODE_TEMPLATES = {
         // added via addEntityInput (GraphContext.tsx). The old Visual
         // Render/Motion Render override pins are gone: the scene's picture and
         // video now only ever come from this node's own two generation stages
-        // (see UtilParams.tsx's OutputParams).
+        // (see OutputParams.tsx).
         inputs: [],
         outputs: [],
         params: {
@@ -242,7 +246,7 @@ export const NODE_TEMPLATES = {
             promptComposition: "raw",
             // Free-text, user-authored addition to the composed prompt — same
             // role as character/location's additionalDescription (see
-            // EntityParams.tsx), edited via the same promptPanelOpen side
+            // params/entity/), edited via the same promptPanelOpen side
             // panel (NodeCard.tsx). Prepended before the entity-composed
             // prompt at generation time (core/scenePrompt.ts's
             // composeScenePrompt), not merged into `image`/`video` since it

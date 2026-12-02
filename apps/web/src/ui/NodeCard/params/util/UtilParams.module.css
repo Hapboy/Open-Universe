@@ -1,41 +1,41 @@
 .fld {
-    composes: fld from "../../../styles/shared.module.css";
+    composes: fld from "../../../../styles/shared.module.css";
 }
 
 .segBtn {
-    composes: segBtn from "../../../styles/shared.module.css";
+    composes: segBtn from "../../../../styles/shared.module.css";
 }
 
 .isOn {
-    composes: isOn from "../../../styles/shared.module.css";
+    composes: isOn from "../../../../styles/shared.module.css";
 }
 
 .presetRow {
-    composes: presetRow from "../../../styles/shared.module.css";
+    composes: presetRow from "../../../../styles/shared.module.css";
 }
 
 .presetSelect {
-    composes: presetSelect from "../../../styles/shared.module.css";
+    composes: presetSelect from "../../../../styles/shared.module.css";
 }
 
 .searchContainer {
-    composes: searchContainer from "./EntityParams/EntityParams.module.css";
+    composes: searchContainer from "../entity/EntityParams.module.css";
 }
 
 .row2 {
-    composes: row2 from "../../../styles/shared.module.css";
+    composes: row2 from "../../../../styles/shared.module.css";
 }
 
 .mediaBlock {
-    composes: mediaBlock from "../../../styles/shared.module.css";
+    composes: mediaBlock from "../../../../styles/shared.module.css";
 }
 
 .divider {
-    composes: divider from "../../../styles/shared.module.css";
+    composes: divider from "../../../../styles/shared.module.css";
 }
 
 .hint {
-    composes: hint from "../../../styles/shared.module.css";
+    composes: hint from "../../../../styles/shared.module.css";
 }
 
 /* Mirrors CategoryTagGroup.module.css's chip button — not composed
@@ -52,7 +52,7 @@
 }
 
 .entityChip {
-    composes: tagBtn from "../../components/CategoryTagGroup/CategoryTagGroup.module.css";
+    composes: tagBtn from "../../../components/CategoryTagGroup/CategoryTagGroup.module.css";
 }
 
 .entityChip i {

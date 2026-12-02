@@ -92,7 +92,7 @@ function filledArcSettings(
 // JSON plus the scene's arc settings straight through, no model call. Cheap
 // and pure — safe to recompute on every keystroke if ever needed, unlike
 // composeLlmPrompt below. `additionalDescription` (params.additionalDescription
-// — the node's own free-text field, see UtilParams.tsx/NodeCard.tsx) is
+// — the node's own free-text field, see OutputParams.tsx/NodeCard.tsx) is
 // prepended verbatim ahead of the structured data when present. `entities`/
 // `arc` keys are omitted entirely rather than shown empty/default — nothing
 // connected or customized means nothing useful to tell the model.

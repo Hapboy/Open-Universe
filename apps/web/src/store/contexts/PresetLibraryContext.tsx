@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { Preset } from "@hayverse/api-client";
 import type { EntityPresets } from "@/types.ts";
 import { useToastContext } from "@/store/contexts/ToastContext.tsx";
-import { removeKey } from "@/core/browserStorage.ts";
+import { removeKey } from "@/utils/browserStorage.ts";
 import { hayverseApiClient } from "@/core/api/hayverse/client.ts";
 
 // Pre-cutover leftover key: every entity type's preset library now lives
@@ -71,7 +71,7 @@ export function PresetLibraryProvider({ children }: { children: React.ReactNode 
             // presetId is dropped from the stored snapshot — the backend
             // row's own id is the sole identity. Keeping a stale copy
             // embedded in the snapshot risks onSelect's param spread
-            // (usePresetDatabase in shared.tsx) clobbering a freshly
+            // (usePresetDatabase.ts) clobbering a freshly
             // assigned id with an old one.
             const { presetId: _presetId, ...rest } = snapshot;
             setLibrary((lib) => ({

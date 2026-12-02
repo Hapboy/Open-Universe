@@ -28,7 +28,7 @@ export function AppProviders({
                                     (loading the real preset library from localStorage) run
                                     before GraphContext's own hydration effect populates
                                     `nodes`. That matters because a legacy node's presetId-
-                                    matching effect (shared.tsx's usePresetDatabase) only ever
+                                    matching effect (usePresetDatabase.ts) only ever
                                     runs once and permanently locks in its decision — if it ran
                                     against a not-yet-hydrated (seeds-only) library, a legacy
                                     node would wrongly mint a fresh id instead of adopting its

@@ -41,7 +41,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #2c2923;
+    background: var(--color-bg-card);
     border: 2px solid rgba(241, 239, 232, 0.3);
     transition: all 0.2s;
     position: relative;

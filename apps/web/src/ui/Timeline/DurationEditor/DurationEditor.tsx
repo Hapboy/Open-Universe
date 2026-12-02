@@ -3,7 +3,7 @@ import { formatTime } from "@/ui/Timeline/timelineUtils.ts";
 import styles from "@/ui/Timeline/DurationEditor/DurationEditor.module.css";
 
 // Click-to-edit, mirroring PresetsField's inline "add new" interaction
-// pattern (apps/web/src/ui/NodeCard/params/PresetsField/PresetsField.tsx):
+// pattern (apps/web/src/ui/NodeCard/params/entity/PresetsField/PresetsField.tsx):
 // click to reveal an input, Enter/blur commits, Escape cancels.
 export function DurationEditor({
     totalDuration,

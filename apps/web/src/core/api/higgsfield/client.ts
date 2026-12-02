@@ -1,5 +1,5 @@
 // Adapter over app/api/higgsfield/*/route.ts (the real key lives server-only
-// there now — see core/services/higgsfield.ts). This is the seam a generated
+// there now — see core/api/higgsfield/server.ts). This is the seam a generated
 // Swagger client swaps into later — call sites depend on this interface, not on
 // the route shape directly. Mock/fallback behavior below is ported verbatim from
 // the pre-Phase-3 client-side HiggsfieldService: same toasts, same fallback

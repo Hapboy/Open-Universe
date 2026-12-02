@@ -4,14 +4,14 @@ import cn from "classnames";
 import { useResolvedMediaUrls } from "@/core/mediaRef.ts";
 import { IconButton } from "@/ui/components/IconButton/IconButton.tsx";
 import { BareButton } from "@/ui/components/BareButton/BareButton.tsx";
-import type { PresetCardItem } from "@/ui/NodeCard/params/shared.tsx";
-import styles from "@/ui/NodeCard/params/PresetsField/PresetsField.module.css";
+import type { PresetCardItem } from "@/ui/NodeCard/params/common/types.ts";
+import styles from "@/ui/NodeCard/params/entity/PresetsField/PresetsField.module.css";
 
 // Replaces the old inline `<select>`-style dropdown: a trigger button opens
 // a modal showing every saved preset for this entity type as a photo+name
 // card. Clicking a card applies it (same params.presetId-driven `onSelect`
 // as before). The Save button next to the trigger is a single upsert (see
-// `onSave` in shared.tsx): if the node isn't linked to a saved preset yet,
+// `onSave` in usePresetDatabase.ts): if the node isn't linked to a saved preset yet,
 // Save creates one from its current params; if it is, Save overwrites it.
 // Gated by `missingSaveFields` so a preset can't be saved without the fields
 // the entity type actually requires. Since Save is keyed by the node's own

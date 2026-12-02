@@ -13,9 +13,9 @@ import {
 } from "@/data/nodes.ts";
 import { useGraphContext } from "@/store/contexts/GraphContext.tsx";
 import { useNarrativeContext } from "@/store/contexts/NarrativeContext.tsx";
-import { useGenerationHistory } from "@/ui/hooks/useGenerationHistory.ts";
-import { useOutputSceneGeneration } from "@/ui/hooks/useOutputSceneGeneration.ts";
-import { useEntityPhotoGeneration } from "@/ui/hooks/useEntityPhotoGeneration.ts";
+import { useGenerationHistory } from "@/ui/NodeCard/hooks/useGenerationHistory.ts";
+import { useOutputSceneGeneration } from "@/ui/NodeCard/hooks/useOutputSceneGeneration.ts";
+import { useEntityPhotoGeneration } from "@/ui/NodeCard/hooks/useEntityPhotoGeneration.ts";
 import { useRequireAuth } from "@/ui/hooks/useRequireAuth.ts";
 import { collectConnectedEntities, composeRawPrompt, entityFromNode } from "@/core/scenePrompt.ts";
 import { currentHistoryRef } from "@/core/generationHistory.ts";
@@ -111,7 +111,7 @@ export const NodeCard = memo(function NodeCard({
     const outputId = data.outputs[0]?.id;
 
     // output_scene and character generate through their own code paths rather
-    // than graphExecution's runNode, but their Generate button belongs in the
+    // than useGraphExecution's runNode, but their Generate button belongs in the
     // same header slot as every AI node's. Both hooks are called for every node
     // type (rules-of-hooks) and are inert for the rest, same as the
     // useGenerationHistory call below with an undefined generation.
@@ -167,7 +167,7 @@ export const NodeCard = memo(function NodeCard({
         hasHistory && outputId ? (resolved[outputId] as string | undefined) : undefined;
     // Flat GenerationHistoryState — only standalone HISTORY_NODE_TYPES nodes
     // reach this cast (output_scene stores its own {image,video} shape
-    // instead, read separately by UtilParams.tsx's OutputParams).
+    // instead, read separately by OutputParams.tsx).
     const generation = hasHistory
         ? (data.generation as GenerationHistoryState | undefined)
         : undefined;
@@ -176,7 +176,7 @@ export const NodeCard = memo(function NodeCard({
     // appendGeneratedRef), browsable via the nav below. A scrubbed-to
     // snapshot restores straight into `params` (the sibling field it was
     // captured from) — no extra generation-side patch needed, unlike
-    // output_scene's stages (see UtilParams.tsx's OutputParams).
+    // output_scene's stages (see OutputParams.tsx).
     const {
         history: generatedHistory,
         idx: generatedIdx,

@@ -10,7 +10,7 @@ import sharedStyles from "@/styles/shared.module.css";
 // Imagen/Veo's field stays disabled, see core/seed.ts's
 // SEED_CAPABLE_NODE_TYPES), a "Случайный" toggle. The reroll button itself
 // now lives on the generation-history slider next to delete (NodeCard.tsx/
-// UtilParams.tsx/EntityParams.tsx), not here — this field only controls
+// OutputParams.tsx / params/entity/*), not here — this field only controls
 // whether plain Generate keeps reusing the stored seed (off) or mints a
 // fresh one every time (on, the default — see core/seed.ts's
 // resolvedSeedPatch).

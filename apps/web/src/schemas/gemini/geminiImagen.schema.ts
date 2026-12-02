@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GeminiModel } from "@/core/api/gemini/dto.ts";
 
 // Single source for both the schema's model enum/default and
-// GeminiParams.tsx's model <select> options (modelOptions(IMAGEN_MODELS)) —
+// GeminiImagenParams.tsx's model <select> options (modelOptions(IMAGEN_MODELS)) —
 // same "don't duplicate a known constant" principle as entity schemas'
 // optionalEnum off @hayverse/shared's `as const` arrays.
 export const IMAGEN_MODELS: readonly GeminiModel[] = [
@@ -31,7 +31,7 @@ export const geminiImagenParamsSchema = z.object({
     outputCompressionQuality: z.number().min(0, "Минимум 0").max(100, "Максимум 100"),
     guidanceScale: z.string(),
     // Vertex/Enterprise-only fields — see comment on GeminiImagenParams in
-    // GeminiParams.tsx. Left unconstrained/disabled until a backend proxy
+    // params/gemini/*. Left unconstrained/disabled until a backend proxy
     // adds Vertex support.
     language: z.string(),
     negativePrompt: z.string(),

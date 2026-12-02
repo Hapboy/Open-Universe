@@ -21,7 +21,7 @@ export const geminiNanoBananaParamsSchema = z.object({
     // resolvedSeedPatch. Reroll itself always bumps +10000 regardless.
     randomizeSeed: z.boolean(),
     // Vertex/Enterprise-only — see comment on GeminiNanoBananaParams in
-    // GeminiParams.tsx.
+    // params/gemini/*.
     personGeneration: z.string(),
 });
 

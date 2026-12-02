@@ -18,40 +18,87 @@ CSS Modules, zod + react-hook-form для параметров нод. `src/` �
 - `src/data/nodes.ts` — `NODE_TEMPLATES` (порты, лейблы, группы браузера нод) и наборы типов нод
   (`HISTORY_NODE_TYPES`, `ENTITY_NODE_TYPES`, …). Сам список типов — `NODE_TYPES` в
   `@hayverse/shared`; `NODE_TEMPLATES` сверяется с ним через `satisfies`.
-- `src/core/services/higgsfield.ts` + `app/api/higgsfield/*/route.ts` — единственный провайдер, не
+- `src/core/api/higgsfield/server.ts` + `app/api/higgsfield/*/route.ts` — единственный провайдер, не
   перенесённый в `apps/api` (отложен). Остальные провайдеры ходят через бэкенд.
 - `app/pinterest/callback/` — OAuth-колбэк Pinterest (сам Pinterest проксируется через `apps/api`).
 - Env-переменные — `NEXT_PUBLIC_*`. `src/core/api/env.ts` держит их в статичной map: Next
   инлайнит только буквальные `process.env.NEXT_PUBLIC_X`, динамический `process.env[name]` не
   работает.
 
+## Структура `src/` — где что лежит
+
+| Что                                         | Где                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Примитивы всего приложения (кнопки, поля…)  | `ui/components/<Name>/`                                                                            |
+| Фича (крупный блок UI)                      | `ui/<Feature>/` — `Feature.tsx` + `Feature.module.css`                                             |
+| Подфича                                     | `ui/<Feature>/<Sub>/` (или группа: `ui/NodeCard/params/entity/`)                                   |
+| Общее для 2+ подфич одной фичи              | `ui/<Feature>/common/` (пример — `ui/NodeCard/params/common/`)                                     |
+| Общее для 2+ фич                            | компонент → `ui/components/`, хук → `ui/hooks/`                                                    |
+| Хуки одной фичи                             | `ui/<Feature>/hooks/` (пример — `ui/NodeCard/hooks/`)                                              |
+| Общие хуки без знания о фиче                | `ui/hooks/`                                                                                        |
+| Состояние: контексты и их внутренние хуки   | `store/contexts/`, `store/hooks/`                                                                  |
+| Доменная логика (граф, промпты, медиа, сид) | `core/` — чистые функции, без React-разметки; клиенты API — `core/api/`                            |
+| Хелперы без знания о домене                 | `utils/` (`browserStorage`, `delay`, `urlToBase64`)                                                |
+| Схемы и дефолты параметров нод              | `schemas/`                                                                                         |
+| Реестр нод, статичные данные                | `data/`                                                                                            |
+| Константы                                   | рядом с владельцем; в `constants/` — только когда нужны 2+ фичам; общие с API — `@hayverse/shared` |
+| Стили и токены                              | `styles/` — см. «Стили и дизайн-система»                                                           |
+
+Правило размещения: используется в одном месте — лежит рядом с ним; начинает использоваться
+шире — поднимается на уровень выше (подфича → `<Feature>/common/` → `ui/components` или
+`ui/hooks`). Если часть явно принадлежит одной подфиче (например, `VeoModelFields` —
+Gemini-полям), она остаётся там, а соседи импортируют её оттуда; `common/` — для того, что не
+принадлежит ни одной из них. Один компонент — один файл.
+
 ## Конвенции кода
 
-- Импорты — всегда через `@/*` (→ `src/*`), не относительные `../` / `./`, включая колокейтед
-  CSS: `@/ui/.../Name.module.css`.
+- Импорты в TS/TSX — всегда через `@/*` (→ `src/*`), не относительные `../` / `./`, включая
+  колокейтед CSS: `@/ui/.../Name.module.css`. Исключение — `composes … from` внутри `.module.css`:
+  там путь относительный (`"../../styles/shared.module.css"`), алиас `@/` CSS Modules не понимают.
 - Параметры ноды — `params: Record<string, unknown>`; схема и дефолты — в zod-схеме типа ноды
   (`src/schemas/*`). Запись — `updateNodeParam(nodeId, key, value)` / `updateNodeParams` из
   `useGraphContext()`.
-- Стили — CSS Modules: у каждого компонента свой `Name.module.css`. Общие классы подключаются
-  через `composes: … from "@/styles/shared.module.css"` — не копировать и не заводить новый
-  глобальный CSS.
-- Цвета, радиусы, тени — только CSS-переменные из `src/styles/global.css`
-  (`--color-bg-*`, `--color-text-*`, `--color-border*`, `--color-node-*`, `--radius-sm|md|lg`,
-  `--shadow-sm|md|lg`), без хардкода.
+- Закрытые списки значений: по умолчанию `as const`-массив + производный union (итерируется,
+  идёт в `z.enum`); TS `enum` допустим, где читается лучше.
 - Иконки — Tabler Icons (`ti ti-*`); компоненты принимают суффикс (`icon="plus"`).
 - Внутри нод — только `Input` / `Textarea` / `BareButton` и обёртки над ними, не сырые
   `<input>` / `<button>`: они несут классы `nodrag` / `nowheel`, без которых React Flow начинает
   тащить ноду или зумить канвас.
 
+### Стили и дизайн-система
+
+Sass не используется: CSS Modules + CSS-переменные + `composes` закрывают то же самое.
+
+| Файл                          | Что в нём                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `styles/tokens.css`           | **токены** — единственное место, где задаются цвета, шрифты, тени, радиусы                  |
+| `styles/reset.css`            | базовые стили элементов и ресеты (box-sizing, html/body, скроллбары, `input[type=range]`)   |
+| `styles/animations.css`       | `@keyframes`, на которые ссылаются по имени из модулей                                      |
+| `styles/vendor/reactflow.css` | переопределения классов React Flow (их нельзя заскоупить модулями)                          |
+| `styles/global.css`           | только `@import` четырёх файлов выше; подключается один раз в `app/layout.tsx`              |
+| `styles/shared.module.css`    | переиспользуемые классы (наш аналог миксинов) — подключать через `composes`, см. карту ниже |
+
+- У каждого компонента свой `Name.module.css`; общее — через `composes`, не копированием и не
+  новым глобальным CSS.
+- Цвета, радиусы, тени, шрифты — только `var(--…)` из `tokens.css` (`--color-bg-*`,
+  `--color-text-*`, `--color-border*`, `--color-node-*`, `--radius-sm|md|lg`,
+  `--shadow-sm|md|lg`, `--font-*`), без хардкода. Нужного токена нет — добавить его в
+  `tokens.css`, а не писать значение в модуле.
+- Шкал отступов, размеров шрифта и z-index пока нет, а в модулях остаётся хардкод цветов из
+  времён до токенов — их заводят и вычищают вместе с редизайном (`docs/frontend-todo.md`). В новом
+  коде хардкод не добавлять.
+
 ### Логика отдельно от разметки и стилей
 
 Раскладки, варианты и версии дизайна будут меняться (запланирован редизайн — см.
-`docs/frontend-todo.md`), а поведение должно переживать их без переписывания:
+`docs/frontend-todo.md`), один и тот же компонент может понадобиться в нескольких раскладках —
+поэтому логика живёт **в хуках и провайдерах**, а компонент только рендерит:
 
-- состояние, эффекты, вызовы API и доменные вычисления — в **headless-хуках** (`ui/hooks`,
-  `store/*`) и **чистых функциях** (`core/*`, `schemas/*`);
-- компонент — **раскладка**: получает данные и колбэки, рендерит разметку, стили — только в его
-  `.module.css`;
+- состояние, эффекты, обработчики, вызовы API и доменные вычисления — в **хуке фичи**
+  (`ui/<Feature>/hooks/`), общем хуке (`ui/hooks/`) или **провайдере** (`store/contexts/`);
+  чистые вычисления — в `core/*`, `schemas/*`, `utils/*`;
+- компонент — **раскладка**: получает готовые данные и колбэки, рендерит разметку, стили —
+  только в его `.module.css`;
 - новый вариант отображения — новый layout-компонент поверх того же хука, а не копия логики.
 
 Примеры в коде: `useOutputSceneGeneration` / `useEntityPhotoGeneration` вынесены из
@@ -99,7 +146,7 @@ localStorage/IndexedDB нет: ошибка сохранения показыв�
 | Поле сида генерации (копировать, «Случайный»)              | `SeedField` (+ `core/seed.ts`)                                                                                                  |
 | Поиск                                                      | `SearchField`                                                                                                                   |
 | Выпадающий список: inline / с лейблом / с SVG-превью опций | `Select` / `SelectField` / `DropdownWithPreviews`                                                                               |
-| Набор тегов-категорий с фильтром                           | `CategoryTagGroup` + `useCategoryTags` (`ui/NodeCard/params/shared.tsx`)                                                        |
+| Набор тегов-категорий с фильтром                           | `CategoryTagGroup` + `useCategoryTags` (`ui/NodeCard/params/common/`)                                                           |
 | Поповер, меню, список в поповере                           | `Popover`, `PopoverList`, позиционирование — `usePopoverPosition`                                                               |
 | Подтверждение необратимого действия                        | `ConfirmDialog` (порталить на месте вызова)                                                                                     |
 | Спиннер                                                    | `CircleLoader`                                                                                                                  |
@@ -110,28 +157,36 @@ localStorage/IndexedDB нет: ошибка сохранения показыв�
 
 ### Составные части ноды — `ui/NodeCard/*`
 
-| Нужно                                                        | Используй                                                    |
-| ------------------------------------------------------------ | ------------------------------------------------------------ |
-| Слайдер картинок/видео (история генераций, галерея)          | `NodeCard/MediaSlider`                                       |
-| Навигация по истории для аудио/текста (в потоке, не поверх)  | `NodeCard/HistoryNav`                                        |
-| Форма параметров ноды поверх zod-схемы, синхронная со стором | `useNodeParamsForm` (`NodeCard/params/useNodeParamsForm.ts`) |
-| Текстовое поле, которое можно запитать входным пином         | `WirableTextField` (`NodeCard/params/shared.tsx`)            |
-| Выбор/сохранение пресета сущности                            | `PresetsField` + `usePresetDatabase` (`shared.tsx`)          |
-| Тоггл «в кадре»                                              | `InFrameToggle` (`shared.tsx`)                               |
+Params нод разложены по группам: `params/entity/`, `params/gemini/`, `params/pinterest/`,
+`params/higgsfield/`, `params/util/`; диспетчер по типу ноды — `params/NodeParamsPanel.tsx`; общее
+для групп — `params/common/`.
+
+| Нужно                                                           | Используй                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Слайдер картинок/видео (история генераций, галерея)             | `NodeCard/MediaSlider`                                                         |
+| Навигация по истории для аудио/текста (в потоке, не поверх)     | `NodeCard/HistoryNav`                                                          |
+| Форма параметров ноды поверх zod-схемы, синхронная со стором    | `useNodeParamsForm` (`NodeCard/params/common/`)                                |
+| Пропсы params-компонента                                        | `NodeParamsProps`, `EP`, `EEP` (`NodeCard/params/common/types.ts`)             |
+| Текстовое поле, которое можно запитать входным пином            | `WirableTextField` (`NodeCard/params/common/`)                                 |
+| Выбор/сохранение пресета сущности                               | `PresetsField` (`params/entity/`) + `usePresetDatabase` (`params/common/`)     |
+| Тоггл «в кадре»                                                 | `InFrameToggle` (`NodeCard/params/common/`)                                    |
+| Поля модели Veo / Nano Banana (переиспользуются вне Gemini-нод) | `VeoModelFields`, `NanoBananaModelFields` (`params/gemini/`)                   |
+| Список моделей Gemini для select                                | `useGeminiModels` (`params/gemini/`)                                           |
+| Загрузка/ошибка вокруг вызова генерации картинок                | `useImageGeneration` (`NodeCard/hooks/`)                                       |
+| История генераций: резолв URL, индекс, удаление, append         | `useGenerationHistory` (`NodeCard/hooks/`, поверх `core/generationHistory.ts`) |
+| Генерация фото сущности / стадий output_scene                   | `useEntityPhotoGeneration` / `useOutputSceneGeneration` (`NodeCard/hooks/`)    |
 
 ### Хуки — `ui/hooks/*`, `store/hooks/*`
 
-| Нужно                                                           | Используй                                                                |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Закрыть по клику/скроллу снаружи (в т.ч. по канвасу React Flow) | `useClickOutside(refs[], cb)` — capture-фаза, принимает несколько ref'ов |
-| Закрыть по Escape                                               | `useEscapeKey`                                                           |
-| Полноэкранный режим элемента                                    | `useFullscreenToggle`                                                    |
-| Не пускать в генерацию без входа (открыть логин)                | `useRequireAuth()` → `if (!requireAuth()) return;`                       |
-| Загрузка/ошибка вокруг вызова генерации картинок                | `useImageGeneration`                                                     |
-| История генераций: резолв URL, индекс, удаление, append         | `useGenerationHistory` (поверх `core/generationHistory.ts`)              |
-| Генерация фото сущности / стадий output_scene                   | `useEntityPhotoGeneration` / `useOutputSceneGeneration`                  |
-| Debounced-сохранение в localStorage                             | `useDebouncedPersist` (`store/hooks/usePersistedState.ts`)               |
-| URL по медиа-ref'у в компоненте                                 | `useResolvedMediaUrl` / `useResolvedMediaUrls` (`core/mediaRef.ts`)      |
+| Нужно                                                           | Используй                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Закрыть по клику/скроллу снаружи (в т.ч. по канвасу React Flow) | `useClickOutside(refs[], cb)` — capture-фаза, принимает несколько ref'ов                    |
+| Закрыть по Escape                                               | `useEscapeKey`                                                                              |
+| Полноэкранный режим элемента                                    | `useFullscreenToggle`                                                                       |
+| Не пускать в генерацию без входа (открыть логин)                | `useRequireAuth()` → `if (!requireAuth()) return;`                                          |
+| Debounced-сохранение в localStorage                             | `useDebouncedPersist` (`store/hooks/usePersistedState.ts`)                                  |
+| Исполнение графа / undo-redo (внутренности `GraphContext`)      | `useGraphExecution`, `useGraphHistory` (`store/hooks/`) — снаружи через `useGraphContext()` |
+| URL по медиа-ref'у в компоненте                                 | `useResolvedMediaUrl` / `useResolvedMediaUrls` (`core/mediaRef.ts`)                         |
 
 ### Состояние — `store/contexts/*`
 
@@ -157,7 +212,7 @@ localStorage/IndexedDB нет: ошибка сохранения показыв�
 | Схемы/дефолты Gemini-нод                                                   | `GEMINI_PARAM_SCHEMAS`, `GEMINI_PARAM_DEFAULTS` (`schemas/gemini/schemas.ts`)                                                 |
 | Нарративные настройки сцены                                                | `sceneNarrativeSettingsSchema` (`schemas/narrative/`)                                                                         |
 
-### Ядро — `core/*`
+### Ядро и утилиты — `core/*`, `utils/*`
 
 | Нужно                                                  | Используй                                                                                                                                       |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -171,7 +226,9 @@ localStorage/IndexedDB нет: ошибка сохранения показыв�
 | Чистая логика истории генераций (лимит 20)             | `appendGenerationHistory`, `removeFromGenerationHistory`, `historyIndexChange`, … (`core/generationHistory.ts`)                                 |
 | Сид генерации                                          | `generateSeed`, `SEED_CAPABLE_NODE_TYPES`, `withEnsuredSeeds` (`core/seed.ts`)                                                                  |
 | Пины фото у сущности                                   | `buildPhotoPorts`, `photoPortId` (`core/characterPorts.ts`)                                                                                     |
-| Безопасно читать/писать localStorage                   | `readJSON` / `writeJSON` / `readRaw` / `writeRaw` / `removeKey` (`core/browserStorage.ts`)                                                      |
+| Безопасно читать/писать localStorage                   | `readJSON` / `writeJSON` / `readRaw` / `writeRaw` / `removeKey` (`utils/browserStorage.ts`)                                                     |
+| Пауза в async-цикле                                    | `delay(ms)` (`utils/async.ts`)                                                                                                                  |
+| Скачать картинку по URL в base64                       | `urlToBase64(url)` (`utils/media.ts`)                                                                                                           |
 
 ### Общие стили — `styles/shared.module.css`
 

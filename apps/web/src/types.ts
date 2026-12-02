@@ -58,8 +58,8 @@ export interface NodeParams {
     // type. Defaults to "image" when absent.
     outputSceneStage?: "image" | "video";
     // Runtime bookkeeping for HISTORY_NODE_TYPES (data/nodes.ts) — written by
-    // graphExecution.ts's appendGeneratedRef, read by NodeCard.tsx's history
-    // nav and GeminiParams.tsx's wiredFieldDisplayValue. Sibling to `params`
+    // useGraphExecution.ts's appendGeneratedRef, read by NodeCard.tsx's history
+    // nav and geminiFieldHelpers.ts's wiredFieldDisplayValue. Sibling to `params`
     // for the same reason as the UI flags above: it's never something the
     // user typed, so it must never leak into a JSON output pin or a preset
     // snapshot. Absent until a node's first generation.
@@ -67,7 +67,7 @@ export interface NodeParams {
     // Shape depends on nodeType, same way `params` itself does: every
     // HISTORY_NODE_TYPES node (one output, one generation stream) stores a
     // flat GenerationHistoryState directly here. output_scene has two
-    // independent streams (Картинка/Видео — see UtilParams.tsx's
+    // independent streams (Картинка/Видео — see OutputParams.tsx's
     // OutputParams), so it stores `{ image, video }` instead, each carrying
     // its own `lastComposedPrompt` alongside the shared history fields (see
     // core/generationHistory.ts) — output_scene's prompt is always composed,

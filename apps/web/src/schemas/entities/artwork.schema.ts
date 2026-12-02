@@ -20,5 +20,5 @@ export const artworkDefaults: ArtworkNodeParams = {
     ...entityIdentityDefaults,
     ...entityPhotoDefaults,
     inFrame: true,
-    scale: 20, // matches the RangeField's own min in EntityParams.tsx
+    scale: 20, // matches the RangeField's own min in ArtworkParams.tsx
 };

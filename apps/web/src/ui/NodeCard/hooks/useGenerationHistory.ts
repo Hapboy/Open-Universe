@@ -13,7 +13,7 @@ import type { GenerationHistoryState } from "@/types.ts";
 // resolves each ref to a real URL, clamps idx, and binds
 // onIndexChange/onDelete/append to whatever store write the caller supplies
 // via `onChange` — NodeCard.tsx for the standalone Gemini nodes' single flat
-// node.data.generation, UtilParams.tsx's OutputParams for output_scene's two
+// node.data.generation, OutputParams.tsx for output_scene's two
 // independent streams (node.data.generation.image/.video, one hook call
 // each). Neither caller hand-duplicates the resolve/clamp/handler-building
 // logic anymore, just supplies where the result gets written.
