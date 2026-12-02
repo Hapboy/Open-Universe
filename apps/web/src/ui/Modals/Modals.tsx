@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import cn from "classnames";
-import { ApiError } from "@hayverse/api-client";
 import { useUserContext } from "@/store/contexts/UserContext.tsx";
-import { useToastContext } from "@/store/contexts/ToastContext.tsx";
 import { useModalContext } from "@/store/contexts/ModalContext.tsx";
-import { hayverseApiClient } from "@/core/api/hayverse/client.ts";
+import { useSignupForm } from "@/ui/Modals/hooks/useSignupForm.ts";
+import { useLoginForm } from "@/ui/Modals/hooks/useLoginForm.ts";
+import { usePinterestIntegration } from "@/ui/Modals/hooks/usePinterestIntegration.ts";
 import { TextField } from "@/ui/components/TextField/TextField.tsx";
 import { Button } from "@/ui/components/Button/Button.tsx";
 import styles from "@/ui/Modals/Modals.module.css";
@@ -40,27 +40,7 @@ function SignupModal({
     onClose: () => void;
     onSwitchToLogin: () => void;
 }) {
-    const { signUp } = useUserContext();
-    const { showToast } = useToastContext();
-    const [username, setUsername] = useState("");
-    const [password, setPassword] = useState("");
-    const [firstName, setFirstName] = useState("");
-    const [lastName, setLastName] = useState("");
-
-    const handleSignUp = async () => {
-        const result = await signUp({
-            username,
-            password,
-            firstName,
-            lastName: lastName.trim() || undefined,
-        });
-        if (!result.ok) {
-            showToast(result.error);
-            return;
-        }
-        showToast(`Добро пожаловать, ${firstName.trim()}!`);
-        onClose();
-    };
+    const form = useSignupForm(onClose);
 
     return (
         <div className={styles.modal}>
@@ -71,32 +51,32 @@ function SignupModal({
                 <div className={styles.sheetBody}>
                     <TextField
                         label="Имя пользователя"
-                        value={username}
-                        onChange={setUsername}
+                        value={form.username}
+                        onChange={form.setUsername}
                         placeholder="Введите имя пользователя..."
                         autoFocus
                     />
                     <TextField
                         label="Пароль"
                         type="password"
-                        value={password}
-                        onChange={setPassword}
+                        value={form.password}
+                        onChange={form.setPassword}
                         placeholder="Придумайте пароль..."
                     />
                     <TextField
                         label="Имя"
-                        value={firstName}
-                        onChange={setFirstName}
+                        value={form.firstName}
+                        onChange={form.setFirstName}
                         placeholder="Ваше имя..."
                     />
                     <TextField
                         label="Фамилия (необязательно)"
-                        value={lastName}
-                        onChange={setLastName}
+                        value={form.lastName}
+                        onChange={form.setLastName}
                         placeholder="Ваша фамилия..."
                     />
                     <br />
-                    <Button variant="primary" onClick={() => void handleSignUp()}>
+                    <Button variant="primary" onClick={() => void form.submit()}>
                         Зарегистрироваться
                     </Button>
                     <button className={styles.switchLink} onClick={onSwitchToLogin}>
@@ -115,19 +95,7 @@ function LoginModal({
     onClose: () => void;
     onSwitchToSignup: () => void;
 }) {
-    const { logIn } = useUserContext();
-    const { showToast } = useToastContext();
-    const [username, setUsername] = useState("");
-    const [password, setPassword] = useState("");
-
-    const handleLogIn = async () => {
-        const result = await logIn(username, password);
-        if (!result.ok) {
-            showToast(result.error);
-            return;
-        }
-        onClose();
-    };
+    const form = useLoginForm(onClose);
 
     return (
         <div className={styles.modal}>
@@ -138,20 +106,20 @@ function LoginModal({
                 <div className={styles.sheetBody}>
                     <TextField
                         label="Имя пользователя"
-                        value={username}
-                        onChange={setUsername}
+                        value={form.username}
+                        onChange={form.setUsername}
                         placeholder="Введите имя пользователя..."
                         autoFocus
                     />
                     <TextField
                         label="Пароль"
                         type="password"
-                        value={password}
-                        onChange={setPassword}
+                        value={form.password}
+                        onChange={form.setPassword}
                         placeholder="Введите пароль..."
                     />
                     <br />
-                    <Button variant="primary" onClick={() => void handleLogIn()}>
+                    <Button variant="primary" onClick={() => void form.submit()}>
                         Войти
                     </Button>
                     <button className={styles.switchLink} onClick={onSwitchToSignup}>
@@ -263,52 +231,7 @@ function TeamTab() {
 // ── Integrations ──────────────────────────────────────────────────────────────
 
 function IntegrationsTab() {
-    const { showToast } = useToastContext();
-    const { pinterestStatus, refreshPinterestStatus } = useUserContext();
-    const [busy, setBusy] = useState(false);
-
-    useEffect(() => {
-        function onMessage(event: MessageEvent) {
-            if (event.origin !== window.location.origin) return;
-            if ((event.data as { type?: string })?.type !== "pinterest-oauth") return;
-            const { status: result } = event.data as { status: "success" | "error" };
-            showToast(
-                result === "success" ? "Pinterest подключён!" : "Не удалось подключить Pinterest.",
-            );
-            refreshPinterestStatus();
-        }
-        window.addEventListener("message", onMessage);
-        return () => window.removeEventListener("message", onMessage);
-    }, [refreshPinterestStatus, showToast]);
-
-    const handleConnect = async () => {
-        setBusy(true);
-        try {
-            const { url } = await hayverseApiClient.pinterest.getAuthorizeUrl();
-            window.open(url, "pinterest-oauth", "width=600,height=700");
-        } catch (e) {
-            showToast(
-                e instanceof ApiError && e.status === 501
-                    ? "Pinterest не настроен на сервере."
-                    : "Не удалось начать подключение к Pinterest.",
-            );
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const handleDisconnect = async () => {
-        setBusy(true);
-        try {
-            await hayverseApiClient.pinterest.disconnect();
-            showToast("Pinterest отключён.");
-            refreshPinterestStatus();
-        } catch {
-            showToast("Не удалось отключить Pinterest.");
-        } finally {
-            setBusy(false);
-        }
-    };
+    const { pinterestStatus, busy, connect, disconnect } = usePinterestIntegration();
 
     if (!pinterestStatus) {
         return <p className={styles.sub}>Загрузка...</p>;
@@ -325,15 +248,12 @@ function IntegrationsTab() {
                         <span>Pinterest</span>
                         <strong>{pinterestStatus.pinterestUsername ?? "Подключено"}</strong>
                     </div>
-                    <Button
-                        variant="primary"
-                        onClick={() => void handleDisconnect()}
-                        loading={busy}>
+                    <Button variant="primary" onClick={() => void disconnect()} loading={busy}>
                         Отключить
                     </Button>
                 </>
             ) : (
-                <Button variant="primary" onClick={() => void handleConnect()} loading={busy}>
+                <Button variant="primary" onClick={() => void connect()} loading={busy}>
                     Подключить Pinterest
                 </Button>
             )}

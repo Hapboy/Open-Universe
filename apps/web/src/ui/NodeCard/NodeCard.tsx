@@ -1,30 +1,19 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import cn from "classnames";
-import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { NodeType } from "@hayverse/shared";
-import type { GenerationHistoryState, NodeParams, Port, PortType } from "@/types.ts";
-import {
-    AI_MODEL_NODE_TYPES,
-    ENTITY_GENERATION_NODE_TYPES,
-    ENTITY_KIND_OPTIONS,
-    HISTORY_NODE_TYPES,
-    NODE_TEMPLATES,
-    RICH_ENTITY_NODE_TYPES,
-} from "@/data/nodes.ts";
+import type { NodeParams, Port, PortType } from "@/types.ts";
+import { ENTITY_KIND_OPTIONS, NODE_TEMPLATES, RICH_ENTITY_NODE_TYPES } from "@/data/nodes.ts";
 import { useGraphContext } from "@/store/contexts/GraphContext.tsx";
-import { useNarrativeContext } from "@/store/contexts/NarrativeContext.tsx";
-import { useGenerationHistory } from "@/ui/NodeCard/hooks/useGenerationHistory.ts";
-import { useOutputSceneGeneration } from "@/ui/NodeCard/hooks/useOutputSceneGeneration.ts";
-import { useEntityPhotoGeneration } from "@/ui/NodeCard/hooks/useEntityPhotoGeneration.ts";
-import { useRequireAuth } from "@/ui/hooks/useRequireAuth.ts";
-import { collectConnectedEntities, composeRawPrompt, entityFromNode } from "@/core/scenePrompt.ts";
-import { currentHistoryRef } from "@/core/generationHistory.ts";
-import { generateSeed } from "@/core/seed.ts";
+import { useNodeGenerate } from "@/ui/NodeCard/hooks/useNodeGenerate.ts";
+import { useNodeCardActions } from "@/ui/NodeCard/hooks/useNodeCardActions.ts";
+import { useNodeOutputHistory } from "@/ui/NodeCard/hooks/useNodeOutputHistory.ts";
+import { useNodePromptPreview } from "@/ui/NodeCard/hooks/useNodePromptPreview.ts";
+import { useNodeInternalsSync } from "@/ui/NodeCard/hooks/useNodeInternalsSync.ts";
 import { CircleLoader } from "@/ui/components/CircleLoader/CircleLoader.tsx";
 import { TextAreaField } from "@/ui/components/TextAreaField/TextAreaField.tsx";
 import { MediaSlider } from "@/ui/NodeCard/MediaSlider/MediaSlider.tsx";
 import { HistoryNav } from "@/ui/NodeCard/HistoryNav/HistoryNav.tsx";
-import { entityJsonPayload } from "@/schemas/entities/schemas.ts";
 import { NodeParamsPanel } from "@/ui/NodeCard/params/NodeParamsPanel.tsx";
 import { NodeMenu } from "@/ui/NodeCard/NodeMenu/NodeMenu.tsx";
 import { Popover } from "@/ui/components/Popover/Popover.tsx";
@@ -50,256 +39,46 @@ function portTypeLabel(type: PortType): string {
     return type;
 }
 
-// Imagen's guidanceScale has no documented range on the Gemini Developer API
-// (a Google forum thread never got a straight answer, and testing showed no
-// clear visual effect) — these are placeholder numbers, not a sourced
-// default/step, picked only so the Imagen reroll button does something
-// deterministic. Easy to retune in one place once real behavior is known.
-const GUIDANCE_BASE = 7;
-const GUIDANCE_NUDGE = 1;
-
 export const NodeCard = memo(function NodeCard({
     id,
     data,
     selected,
 }: NodeProps<Node<NodeParams>>) {
+    // Passed straight through to the per-type params form.
     const {
         edges,
         resolved,
         scenes,
-        activeSceneId,
         updateNodeParam,
         updateNodeParams,
         setNodePhotos,
         addImageInput,
         addTextInput,
-        addEntityInput,
         removePinInput,
         loadPinterestBoards,
         loadPinterestPins,
         executeGraph,
-        runNode,
-        runningNodeIds,
-        duplicateNode,
-        deleteNode,
-        renameNode,
         setNodeField,
-        selectNode,
     } = useGraphContext();
-    const { getSceneNarrativeSettings } = useNarrativeContext();
-    const requireAuth = useRequireAuth();
+    const node = { id, data };
+    const {
+        isAiModel,
+        isRunning,
+        runAiNode,
+        outputSceneGen,
+        entityPhotoGen,
+        generatesOwnPhoto,
+        headerGenerate,
+    } = useNodeGenerate(node);
+    const actions = useNodeCardActions(node);
+    const { outputKind, ...history } = useNodeOutputHistory(node);
+    const { jsonPreview, entityPrompt, outputSceneStage, outputScenePrompt } =
+        useNodePromptPreview(node);
+    useNodeInternalsSync(id, data.inputs, data.outputs);
 
-    const [editingLabel, setEditingLabel] = useState(false);
+    // Hover-only view state: which removable pin shows its × button.
     const [hoveredInputId, setHoveredInputId] = useState<string | null>(null);
     const templateInputCount = NODE_TEMPLATES[data.nodeType]?.inputs.length ?? data.inputs.length;
-
-    // Pins are real flow rows now, so adding/removing one already resizes
-    // the node wrapper and React Flow's own ResizeObserver should pick up
-    // new/removed handles on its own. Kept as a cheap, redundant safety net
-    // in case that observer-driven path ever misses an update — without it,
-    // a missed update means React Flow can't route an edge to an
-    // unregistered handle (error #008).
-    const updateNodeInternals = useUpdateNodeInternals();
-    const inputPinIds = data.inputs.map((p) => p.id).join("|");
-    const outputPinIds = data.outputs.map((p) => p.id).join("|");
-    useEffect(() => {
-        updateNodeInternals(id);
-    }, [id, inputPinIds, outputPinIds, updateNodeInternals]);
-
-    const isAiModel = AI_MODEL_NODE_TYPES.includes(data.nodeType);
-    const isRunning = runningNodeIds.has(id);
-    const outputId = data.outputs[0]?.id;
-
-    // output_scene and character generate through their own code paths rather
-    // than useGraphExecution's runNode, but their Generate button belongs in the
-    // same header slot as every AI node's. Both hooks are called for every node
-    // type (rules-of-hooks) and are inert for the rest, same as the
-    // useGenerationHistory call below with an undefined generation.
-    const outputSceneGen = useOutputSceneGeneration({
-        node: { id, data },
-        edges,
-        resolved,
-        activeSceneId,
-        updateNodeParams,
-        setNodeField,
-    });
-    const entityPhotoGen = useEntityPhotoGeneration({
-        node: { id, data },
-        updateNodeParams,
-        setNodePhotos,
-        setNodeField,
-    });
-    const generatesOwnPhoto = ENTITY_GENERATION_NODE_TYPES.has(data.nodeType);
-    const headerGenerate =
-        data.nodeType === "output_scene"
-            ? {
-                  run: () =>
-                      outputSceneGen.stage === "image"
-                          ? void outputSceneGen.generateImage()
-                          : void outputSceneGen.generateVideo(),
-                  loading: outputSceneGen.isGenerating,
-                  disabled: outputSceneGen.generateDisabled,
-              }
-            : generatesOwnPhoto
-              ? {
-                    run: () => void entityPhotoGen.generatePhoto(),
-                    loading: entityPhotoGen.isGenerating,
-                    disabled: false,
-                }
-              : undefined;
-
-    // Which of the 6 HISTORY_NODE_TYPES this is, for choosing how to render
-    // its history below — image/video reuse MediaSlider's overlay chrome,
-    // audio/text use the plain-flow HistoryNav bar instead (see
-    // HistoryNav.tsx for why).
-    const outputKind: "image" | "video" | "audio" | "text" | undefined =
-        data.nodeType === "gemini_imagen" || data.nodeType === "gemini_nanobanana"
-            ? "image"
-            : data.nodeType === "gemini_veo"
-              ? "video"
-              : data.nodeType === "gemini_lyria"
-                ? "audio"
-                : data.nodeType === "gemini_text" || data.nodeType === "gemini_vision"
-                  ? "text"
-                  : undefined;
-    const hasHistory = HISTORY_NODE_TYPES.has(data.nodeType);
-    const liveOutput =
-        hasHistory && outputId ? (resolved[outputId] as string | undefined) : undefined;
-    // Flat GenerationHistoryState — only standalone HISTORY_NODE_TYPES nodes
-    // reach this cast (output_scene stores its own {image,video} shape
-    // instead, read separately by OutputParams.tsx).
-    const generation = hasHistory
-        ? (data.generation as GenerationHistoryState | undefined)
-        : undefined;
-    // Every past generation cached (R2-backed for image/video/audio kinds,
-    // inline for text — see GraphContext's persistGeneratedOutputs/
-    // appendGeneratedRef), browsable via the nav below. A scrubbed-to
-    // snapshot restores straight into `params` (the sibling field it was
-    // captured from) — no extra generation-side patch needed, unlike
-    // output_scene's stages (see OutputParams.tsx).
-    const {
-        history: generatedHistory,
-        idx: generatedIdx,
-        resolvedUrls: resolvedGeneratedHistory,
-        onIndexChange: onHistoryIndexChange,
-        onDelete: onHistoryDelete,
-    } = useGenerationHistory(
-        generation,
-        (patch) =>
-            setNodeField(id, {
-                generation: { ...generation, ...patch } as GenerationHistoryState,
-            }),
-        (snapshot) => updateNodeParams(id, snapshot),
-    );
-    // The freshly-generated output (this session, not yet round-tripped
-    // through persistence) is shown in place of the newest slot immediately,
-    // rather than waiting on the async blob write (or, for text, the store
-    // update) to land.
-    const generatedValues = generatedHistory.length
-        ? generatedHistory.map((_, i) =>
-              liveOutput && i === generatedHistory.length - 1
-                  ? liveOutput
-                  : resolvedGeneratedHistory[i],
-          )
-        : liveOutput
-          ? [liveOutput]
-          : [];
-    // Regenerate a close variant of whichever slide the slider is currently
-    // parked on — seed+10000 for Nano Banana/Lyria (the only two providers
-    // that actually forward seed, see core/seed.ts's SEED_CAPABLE_NODE_TYPES),
-    // a guidanceScale nudge for Imagen (the only provider with a real,
-    // documented-as-wired guidance param — see gemini.service.ts). No default
-    // value is ever written for guidanceScale outside of this handler: a
-    // plain run passes no overrides, so withNodeOverrides never touches it —
-    // it only ever appears in a request because reroll was clicked.
-    // Undefined (no button rendered) for gemini_veo/text/vision, which are
-    // neither seed- nor guidance-capable.
-    const handleReroll =
-        data.nodeType === "gemini_nanobanana" || data.nodeType === "gemini_lyria"
-            ? () => {
-                  const current = data.params.seed ? Number(data.params.seed) : undefined;
-                  const next =
-                      current !== undefined && !Number.isNaN(current)
-                          ? current + 10000
-                          : generateSeed();
-                  void runNode(id, { seed: String(next) });
-              }
-            : data.nodeType === "gemini_imagen"
-              ? () => {
-                    const current = data.params.guidanceScale
-                        ? Number(data.params.guidanceScale)
-                        : undefined;
-                    const next =
-                        current !== undefined && !Number.isNaN(current)
-                            ? current + GUIDANCE_NUDGE
-                            : GUIDANCE_BASE;
-                    void runNode(id, { guidanceScale: String(next) });
-                }
-              : undefined;
-    // Which node types offer the "show JSON" menu toggle: rich entities show
-    // their own params (computed inline below, for instant live-typing
-    // feedback). output_scene no longer has one — its own "inspect internal
-    // state" affordance is the prompt side-panel below (promptPanelOpen).
-    const hasJsonPreview = RICH_ENTITY_NODE_TYPES.has(data.nodeType);
-    const jsonPreview = !data.showJsonPreview
-        ? undefined
-        : RICH_ENTITY_NODE_TYPES.has(data.nodeType)
-          ? JSON.stringify(
-                {
-                    id,
-                    nodeType: data.nodeType,
-                    label: data.label,
-                    ...entityJsonPayload(data.nodeType, data.params),
-                },
-                null,
-                2,
-            )
-          : undefined;
-
-    // output_scene's own prompt-panel content: read-only, showing whichever
-    // of its two generation stages (Картинка/Видео) is currently selected
-    // (data.outputSceneStage — see OutputParams). The "llm" path is a real
-    // API call, so it can only show what got persisted at the last Generate
-    // click (data.generation.image/.video — not params, see types.ts's
-    // `generation` doc comment). The "raw" path is pure/synchronous
-    // (composeRawPrompt, core/scenePrompt.ts) — recomputed live from
-    // whatever's currently wired, same "pure derivation" spirit as the JSON
-    // preview above, so it doesn't wait for a Generate click either.
-    // An entity node that can generate its own photo (character today) shows
-    // the prompt that generation uses, same two modes as output_scene below:
-    // "raw" is pure and recomputed live from current params, while "llm" can
-    // only show what the last Generate click actually sent — captured in that
-    // variant's own params snapshot (see CharacterParams' appendMany), so
-    // scrubbing the variant slider also scrubs the prompt.
-    const entityGeneration = generatesOwnPhoto
-        ? (data.generation as GenerationHistoryState | undefined)
-        : undefined;
-    const entityPrompt = !generatesOwnPhoto
-        ? undefined
-        : data.params.promptComposition === "raw"
-          ? composeRawPrompt(
-                [entityFromNode(data)],
-                undefined,
-                data.params.additionalDescription as string | undefined,
-            )
-          : (entityGeneration?.paramsHistory?.[currentHistoryRef(entityGeneration) ?? ""]
-                ?.lastComposedPrompt as string | undefined);
-
-    const outputSceneStage = data.outputSceneStage ?? "image";
-    const outputScenePrompt =
-        data.nodeType === "output_scene"
-            ? data.params.promptComposition === "raw"
-                ? composeRawPrompt(
-                      collectConnectedEntities(data, edges, resolved),
-                      activeSceneId ? getSceneNarrativeSettings(activeSceneId) : undefined,
-                      data.params.additionalDescription as string | undefined,
-                  )
-                : (
-                      data.generation as
-                          | Partial<Record<"image" | "video", { lastComposedPrompt: string }>>
-                          | undefined
-                  )?.[outputSceneStage]?.lastComposedPrompt
-            : undefined;
 
     return (
         <div
@@ -312,25 +91,20 @@ export const NodeCard = memo(function NodeCard({
             style={{ "--nc": data.color } as React.CSSProperties}>
             <div className={styles.header}>
                 <i className={`ti ${data.icon}`} />
-                {editingLabel ? (
+                {actions.editingLabel ? (
                     <input
                         type="text"
                         autoFocus
                         defaultValue={data.label}
-                        onBlur={(e) => {
-                            renameNode(id, e.target.value);
-                            setEditingLabel(false);
-                        }}
+                        onBlur={(e) => actions.commitRename(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === "Enter") e.currentTarget.blur();
-                            if (e.key === "Escape") setEditingLabel(false);
+                            if (e.key === "Escape") actions.cancelRename();
                         }}
                         className={cn(styles.labelInput, "nodrag")}
                     />
                 ) : (
-                    <span
-                        onDoubleClick={() => setEditingLabel(true)}
-                        title="Двойной клик — переименовать">
+                    <span onDoubleClick={actions.startRename} title="Двойной клик — переименовать">
                         {data.label}
                     </span>
                 )}
@@ -342,8 +116,7 @@ export const NodeCard = memo(function NodeCard({
                         title="Запустить генерацию"
                         onClick={(e) => {
                             e.stopPropagation();
-                            if (!requireAuth()) return;
-                            void runNode(id);
+                            runAiNode();
                         }}>
                         {isRunning ? (
                             <CircleLoader className={styles.runBtnLoader} />
@@ -376,7 +149,7 @@ export const NodeCard = memo(function NodeCard({
                     title="Показать подписи пинов"
                     onClick={(e) => {
                         e.stopPropagation();
-                        setNodeField(id, { pinLabelsWide: !data.pinLabelsWide });
+                        actions.togglePinLabels();
                     }}>
                     <i className="ti ti-arrows-horizontal" />
                 </button>
@@ -396,25 +169,16 @@ export const NodeCard = memo(function NodeCard({
                         }
                         onClick={(e) => {
                             e.stopPropagation();
-                            setNodeField(id, { promptPanelOpen: !data.promptPanelOpen });
+                            actions.togglePromptPanel();
                         }}>
                         <i className="ti ti-notes" />
                     </button>
                 )}
                 {data.nodeType !== "output_scene" && (
                     <NodeMenu
-                        onDuplicate={() => duplicateNode(id)}
-                        onDelete={() => {
-                            deleteNode(id);
-                            selectNode(null);
-                        }}
-                        {...(hasJsonPreview
-                            ? {
-                                  jsonPreviewVisible: !!data.showJsonPreview,
-                                  onToggleJsonPreview: () =>
-                                      setNodeField(id, { showJsonPreview: !data.showJsonPreview }),
-                              }
-                            : {})}
+                        onDuplicate={actions.duplicate}
+                        onDelete={actions.remove}
+                        {...actions.jsonPreviewMenu}
                     />
                 )}
             </div>
@@ -457,7 +221,7 @@ export const NodeCard = memo(function NodeCard({
                                         onMouseDown={(e) => e.stopPropagation()}
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            removePinInput(id, port.id);
+                                            actions.removePin(port.id);
                                         }}
                                         title="Удалить пин">
                                         <i className="ti ti-x" />
@@ -497,13 +261,7 @@ export const NodeCard = memo(function NodeCard({
                                             icon: opt.icon.replace(/^ti-/, ""),
                                         }))}
                                         value={null}
-                                        onChange={(type) =>
-                                            addEntityInput(
-                                                id,
-                                                type as NodeType,
-                                                NODE_TEMPLATES[type as NodeType].label,
-                                            )
-                                        }
+                                        onChange={(type) => actions.addEntityPin(type as NodeType)}
                                         onRequestClose={close}
                                     />
                                 )}
@@ -514,43 +272,43 @@ export const NodeCard = memo(function NodeCard({
 
                 <div className={styles.paramsCol}>
                     {(outputKind === "image" || outputKind === "video") &&
-                        generatedValues.length > 0 && (
+                        history.values.length > 0 && (
                             <MediaSlider
-                                items={generatedValues.map((url) => ({
+                                items={history.values.map((url) => ({
                                     url,
                                     type: outputKind,
                                 }))}
-                                index={generatedIdx}
-                                onIndexChange={onHistoryIndexChange}
-                                onDelete={onHistoryDelete}
-                                onReroll={handleReroll}
+                                index={history.idx}
+                                onIndexChange={history.onIndexChange}
+                                onDelete={history.onDelete}
+                                onReroll={history.onReroll}
                             />
                         )}
 
-                    {outputKind === "audio" && generatedValues.length > 0 && (
+                    {outputKind === "audio" && history.values.length > 0 && (
                         <>
                             <HistoryNav
-                                index={generatedIdx}
-                                count={generatedValues.length}
-                                onIndexChange={onHistoryIndexChange}
-                                onDelete={() => onHistoryDelete(generatedIdx)}
-                                onReroll={handleReroll}
+                                index={history.idx}
+                                count={history.values.length}
+                                onIndexChange={history.onIndexChange}
+                                onDelete={() => history.onDelete(history.idx)}
+                                onReroll={history.onReroll}
                             />
                             <audio
-                                src={generatedValues[generatedIdx]}
+                                src={history.values[history.idx]}
                                 controls
                                 className={cn(styles.audioPlayer, "nodrag", "nowheel")}
                             />
                         </>
                     )}
 
-                    {outputKind === "text" && generatedValues.length > 0 && (
+                    {outputKind === "text" && history.values.length > 0 && (
                         <>
                             <HistoryNav
-                                index={generatedIdx}
-                                count={generatedValues.length}
-                                onIndexChange={onHistoryIndexChange}
-                                onDelete={() => onHistoryDelete(generatedIdx)}
+                                index={history.idx}
+                                count={history.values.length}
+                                onIndexChange={history.onIndexChange}
+                                onDelete={() => history.onDelete(history.idx)}
                             />
                             <div className={styles.body}>
                                 <div
@@ -560,7 +318,7 @@ export const NodeCard = memo(function NodeCard({
                                         "nodrag",
                                         "nowheel",
                                     )}>
-                                    {generatedValues[generatedIdx]}
+                                    {history.values[history.idx]}
                                 </div>
                             </div>
                         </>
@@ -593,9 +351,7 @@ export const NodeCard = memo(function NodeCard({
                                     label="Дополнительное описание"
                                     rows={generatesOwnPhoto ? 4 : 12}
                                     value={(data.params.additionalDescription as string) ?? ""}
-                                    onChange={(v) =>
-                                        updateNodeParam(id, "additionalDescription", v)
-                                    }
+                                    onChange={actions.setAdditionalDescription}
                                 />
                                 {generatesOwnPhoto && (
                                     <TextAreaField
@@ -615,9 +371,7 @@ export const NodeCard = memo(function NodeCard({
                                     label="Дополнительное описание"
                                     rows={4}
                                     value={(data.params.additionalDescription as string) ?? ""}
-                                    onChange={(v) =>
-                                        updateNodeParam(id, "additionalDescription", v)
-                                    }
+                                    onChange={actions.setAdditionalDescription}
                                 />
                                 <TextAreaField
                                     label={

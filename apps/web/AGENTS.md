@@ -104,7 +104,11 @@ Sass не используется: CSS Modules + CSS-переменные + `co
 Примеры в коде: `useOutputSceneGeneration` / `useEntityPhotoGeneration` вынесены из
 params-компонентов, чтобы шапка ноды и форма делили одну логику; `usePopoverPosition` отделён от
 `Popover`; `core/generationHistory.ts` (чистые функции) + `useGenerationHistory` (React-обвязка) +
-`MediaSlider` / `HistoryNav` (две разные раскладки).
+`MediaSlider` / `HistoryNav` (две разные раскладки). Фичи целиком: `NodeCard`, `NodeEditor`,
+`NodeBrowser`, `MontageMonitor`, `Modals` — компонент вызывает хуки из своей `hooks/` и рендерит.
+
+Чисто визуальное состояние конкретной раскладки (hover, активная вкладка) может остаться
+`useState` в компоненте — другая раскладка может его вообще не иметь.
 
 ## Общение с бэкендом
 
@@ -175,6 +179,24 @@ Params нод разложены по группам: `params/entity/`, `params/
 | Загрузка/ошибка вокруг вызова генерации картинок                | `useImageGeneration` (`NodeCard/hooks/`)                                       |
 | История генераций: резолв URL, индекс, удаление, append         | `useGenerationHistory` (`NodeCard/hooks/`, поверх `core/generationHistory.ts`) |
 | Генерация фото сущности / стадий output_scene                   | `useEntityPhotoGeneration` / `useOutputSceneGeneration` (`NodeCard/hooks/`)    |
+| Кнопка генерации в шапке ноды (AI-нода / output_scene / фото)   | `useNodeGenerate` (`NodeCard/hooks/`)                                          |
+| Переименование, тогглы шапки, меню ⋯, динамические пины         | `useNodeCardActions` (`NodeCard/hooks/`)                                       |
+| История выходов Gemini-ноды: значения, слот, удаление, reroll   | `useNodeOutputHistory` (`NodeCard/hooks/`)                                     |
+| JSON-превью сущности, составленный промпт сущности/output_scene | `useNodePromptPreview` (`NodeCard/hooks/`)                                     |
+| Перерегистрировать хэндлы ноды при смене пинов                  | `useNodeInternalsSync` (`NodeCard/hooks/`)                                     |
+
+### Хуки фич — `ui/<Feature>/hooks/*`
+
+| Нужно                                                            | Используй                                                                |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Ноды/рёбра для `<ReactFlow>` со стилями выделения и цвета рёбер  | `useCanvasGraph` (`NodeEditor/hooks/`)                                   |
+| Браузер нод по двойному клику по канвасу, создание ноды          | `useCanvasNodeBrowser` (`NodeEditor/hooks/`, внутри `ReactFlowProvider`) |
+| Хоткеи канваса: копировать/вставить ноду, undo/redo              | `useCanvasShortcuts` (`NodeEditor/hooks/`)                               |
+| Поиск/фильтр по категориям, стрелки/Enter/Escape, позиция попапа | `useNodeBrowser` (`NodeBrowser/hooks/`)                                  |
+| Перетаскивание окна монитора за шапку                            | `useMonitorDrag` (`MontageMonitor/hooks/`)                               |
+| Медиа сцены под плейхедом и синхронизация `<video>` с таймлайном | `useMonitorPlayback` (`MontageMonitor/hooks/`)                           |
+| Формы регистрации / входа                                        | `useSignupForm` / `useLoginForm` (`Modals/hooks/`)                       |
+| Подключение/отключение Pinterest (OAuth-попап, postMessage)      | `usePinterestIntegration` (`Modals/hooks/`)                              |
 
 ### Хуки — `ui/hooks/*`, `store/hooks/*`
 
