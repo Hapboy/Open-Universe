@@ -1,25 +1,25 @@
 .fld {
-    composes: fld from "../../../../styles/shared.module.css";
+    composes: fld from "../../../../../styles/shared.module.css";
 }
 
 .modal {
-    composes: modal from "../../../../styles/shared.module.css";
+    composes: modal from "../../../../../styles/shared.module.css";
 }
 
 .sheet {
-    composes: sheet from "../../../../styles/shared.module.css";
+    composes: sheet from "../../../../../styles/shared.module.css";
 }
 
 .sheetH {
-    composes: sheetH from "../../../../styles/shared.module.css";
+    composes: sheetH from "../../../../../styles/shared.module.css";
 }
 
 .x {
-    composes: x from "../../../../styles/shared.module.css";
+    composes: x from "../../../../../styles/shared.module.css";
 }
 
 .sheetBody {
-    composes: sheetBody from "../../../../styles/shared.module.css";
+    composes: sheetBody from "../../../../../styles/shared.module.css";
 }
 
 .triggerRow {
@@ -29,7 +29,7 @@
 }
 
 .trigger {
-    composes: btn from "../../../../styles/shared.module.css";
+    composes: btn from "../../../../../styles/shared.module.css";
     flex: 1 1 0;
     min-width: 0;
     justify-content: flex-start;
