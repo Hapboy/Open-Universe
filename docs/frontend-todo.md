@@ -29,6 +29,19 @@ headless-хуках и чистых функциях, компоненты — �
   синхронно (например, читать `?scene=` из серверных `searchParams` в `page.tsx` — но id из
   localStorage на сервере всё равно не узнать).
 
+## Модалки и формы
+
+- **`ui/Modals/Modals.tsx` держит семь компонентов в одном файле** (`Modals`, `SignupModal`,
+  `LoginModal`, `ProfileModal`, `PersonalDetailsTab`, `TeamTab`, `IntegrationsTab`) — нарушает
+  правило «один компонент — один файл» из `apps/web/AGENTS.md`. Логика уже в `Modals/hooks/`;
+  осталось разнести компоненты по подфичам (`Modals/Signup/`, `Modals/Login/`, `Modals/Profile/`
+  с вкладками внутри).
+
+- **Поле пароля в модалках входа/регистрации не стилизовано** — рендерится дефолтным браузерным
+  `<input>`. Причина: селекторы `.fld input[type="text"|"number"|"datetime-local"]` в
+  `styles/shared.module.css` (обычное состояние, `:focus`, `:disabled`, `.isInvalid`) не включают
+  `type="password"`, а `TextField` с `type="password"` его отдаёт.
+
 ## Параметры генеративных нод
 
 - **Ребро вниз по графу всегда получает первую сгенерированную картинку, даже если слайдер истории
@@ -115,10 +128,11 @@ headless-хуках и чистых функциях, компоненты — �
 
 Что сейчас связано и надо развязать:
 
-- `NodeCard.tsx` смешивает обвязку React Flow (`Handle`/`Position`/`useUpdateNodeInternals`),
-  получение данных из контекстов (`useGraphContext`, `useNarrativeContext`,
-  `useGenerationHistory`) и собственно JSX карточки (шапка, порты, слайдер медиа, навигация по
-  истории, меню) в одном компоненте. Нет шва, чтобы отрисовать данные той же ноды не карточкой.
+- Логика `NodeCard.tsx` уже вынесена в хуки `NodeCard/hooks/` (`useNodeGenerate`,
+  `useNodeCardActions`, `useNodeOutputHistory`, `useNodePromptPreview`, `useNodeInternalsSync`),
+  но компонент по-прежнему сам собирает их вместе с обвязкой React Flow (`Handle`/`Position`) и
+  прокидывает контекст в params-форму. Единого фасада данных ноды, поверх которого можно
+  отрисовать её не карточкой, пока нет.
 - `CharacterParams` (и остальные `*Params` в `params/entity/`) уже отделяют _привязки_ полей от
   JSX через `useNodeParamsForm` (`control`/`isFieldValid`), но визуальное расположение полей
   (группировка, порядок, вертикальная раскладка) захардкожено в той же функции, что владеет
@@ -126,11 +140,10 @@ headless-хуках и чистых функциях, компоненты — �
 
 Задачи:
 
-1. Вынести headless-хук `useNodeCardData(id)` из `NodeCard.tsx` — всё, что сейчас берётся из
-   контекстов, плюс производное состояние (`resolved`, подключённые сущности, состояние запуска,
-   действия `runNode`/`duplicateNode`/`deleteNode`/`renameNode`/`updateNodeParam`), без JSX.
-   `NodeCard.tsx` становится одним из _потребителей_ (нынешняя карточка React Flow), а не
-   владельцем логики.
+1. Собрать хуки из `NodeCard/hooks/` в headless-фасад `useNodeCardData(id)` (плюс то, что
+   `NodeCard.tsx` ещё берёт из `useGraphContext` для params-формы), без JSX. `NodeCard.tsx`
+   становится одним из _потребителей_ (нынешняя карточка React Flow) — нужно только когда
+   появится вторая раскладка (шаг 3), до этого отдельные хуки достаточны.
 2. То же для одной формы параметров: отделить результат `useNodeParamsForm` (привязки полей,
    валидность) от _раскладки_ полей. Ввести небольшое описание поля (лейбл, тип контрола,
    валидация), которое рендерит layout-компонент, — чтобы «CharacterParams как контракт данных» и
