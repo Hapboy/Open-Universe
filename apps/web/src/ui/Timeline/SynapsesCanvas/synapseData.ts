@@ -55,7 +55,7 @@ export interface CharacterPresence {
 }
 
 // A character's cross-scene identity: its `presetId`, which every character
-// node carries from creation (see usePresetDatabase's effect in shared.tsx)
+// node carries from creation (see usePresetDatabase.ts's effect)
 // whether or not it was ever explicitly saved to the shared preset library —
 // duplicating a node copies this value along, so duplicates and re-selected
 // presets are correctly recognized as the same recurring character here.

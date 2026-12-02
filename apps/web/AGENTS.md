@@ -18,7 +18,7 @@ CSS Modules, zod + react-hook-form для параметров нод. `src/` �
 - `src/data/nodes.ts` — `NODE_TEMPLATES` (порты, лейблы, группы браузера нод) и наборы типов нод
   (`HISTORY_NODE_TYPES`, `ENTITY_NODE_TYPES`, …). Сам список типов — `NODE_TYPES` в
   `@hayverse/shared`; `NODE_TEMPLATES` сверяется с ним через `satisfies`.
-- `src/core/services/higgsfield.ts` + `app/api/higgsfield/*/route.ts` — единственный провайдер, не
+- `src/core/api/higgsfield/server.ts` + `app/api/higgsfield/*/route.ts` — единственный провайдер, не
   перенесённый в `apps/api` (отложен). Остальные провайдеры ходят через бэкенд.
 - `app/pinterest/callback/` — OAuth-колбэк Pinterest (сам Pinterest проксируется через `apps/api`).
 - Env-переменные — `NEXT_PUBLIC_*`. `src/core/api/env.ts` держит их в статичной map: Next
@@ -171,7 +171,7 @@ localStorage/IndexedDB нет: ошибка сохранения показыв�
 | Чистая логика истории генераций (лимит 20)             | `appendGenerationHistory`, `removeFromGenerationHistory`, `historyIndexChange`, … (`core/generationHistory.ts`)                                 |
 | Сид генерации                                          | `generateSeed`, `SEED_CAPABLE_NODE_TYPES`, `withEnsuredSeeds` (`core/seed.ts`)                                                                  |
 | Пины фото у сущности                                   | `buildPhotoPorts`, `photoPortId` (`core/characterPorts.ts`)                                                                                     |
-| Безопасно читать/писать localStorage                   | `readJSON` / `writeJSON` / `readRaw` / `writeRaw` / `removeKey` (`core/browserStorage.ts`)                                                      |
+| Безопасно читать/писать localStorage                   | `readJSON` / `writeJSON` / `readRaw` / `writeRaw` / `removeKey` (`utils/browserStorage.ts`)                                                     |
 
 ### Общие стили — `styles/shared.module.css`
 

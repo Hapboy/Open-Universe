@@ -1,4 +1,5 @@
 import type { HiggsfieldJobStatus } from "@hayverse/shared";
+import { delay } from "@/utils/async.ts";
 
 // Server-only from here on — reachable only from app/api/higgsfield/*/route.ts,
 // which hold the real key. Mock/fallback data and the "no key configured" branch
@@ -18,14 +19,10 @@ interface HFStatus {
     video?: { url: string };
 }
 
-async function hfDelay(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function hfPoll(requestId: string, auth: string): Promise<HFStatus> {
     const url = `${HF_BASE}/requests/${requestId}/status`;
     for (let i = 0; i < 60; i++) {
-        await hfDelay(5000);
+        await delay(5000);
         const res = await fetch(url, {
             headers: { Authorization: auth, Accept: "application/json" },
         });

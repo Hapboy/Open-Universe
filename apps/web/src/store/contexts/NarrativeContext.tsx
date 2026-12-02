@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useToastContext } from "@/store/contexts/ToastContext.tsx";
-import { readJSON, writeJSON } from "@/core/browserStorage.ts";
+import { readJSON, writeJSON } from "@/utils/browserStorage.ts";
 import {
     sceneNarrativeSettingsDefaults,
     type SceneNarrativeSettings,

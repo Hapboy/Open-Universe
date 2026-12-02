@@ -18,11 +18,11 @@ export const geminiVeoParamsSchema = z.object({
     negativePrompt: z.string(),
     // Veo's personGeneration is a plain lowercase string ("dont_allow" |
     // "allow_adult"), unlike Imagen's uppercase value set — see
-    // GeminiParams.tsx's VEO_PERSON_GENERATION_OPTIONS.
+    // VeoModelFields.tsx's VEO_PERSON_GENERATION_OPTIONS.
     personGeneration: z.string(),
     enhancePrompt: z.boolean(),
     // Vertex/Enterprise-only fields — see comment on GeminiVeoParams in
-    // GeminiParams.tsx.
+    // params/gemini/*.
     seed: z.string(),
     generateAudio: z.boolean(),
 });

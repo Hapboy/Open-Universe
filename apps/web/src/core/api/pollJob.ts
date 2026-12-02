@@ -1,15 +1,12 @@
 // Shared poller for apps/api's async AI jobs (GET /ai/jobs/:id) - currently
 // only Gemini Veo enqueues through this, but the cadence mirrors
-// core/services/higgsfield.ts's own provider-side poll loop (5s) so both
+// core/api/higgsfield/server.ts's own provider-side poll loop (5s) so both
 // stay consistent if Higgsfield ever moves behind this same job queue.
 import { hayverseApiClient } from "@/core/api/hayverse/client.ts";
+import { delay } from "@/utils/async.ts";
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_ATTEMPTS = 60;
-
-function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 export async function pollJob<T>(jobId: string, resultKey: string): Promise<T> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

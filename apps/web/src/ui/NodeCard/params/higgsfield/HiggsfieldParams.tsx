@@ -1,6 +1,7 @@
 import { edgeInput } from "@/core/graph.ts";
 import { HIGGSFIELD_PRESETS } from "@/data/presets.ts";
-import { WirableTextField, type EEP } from "@/ui/NodeCard/params/shared.tsx";
+import { WirableTextField } from "@/ui/NodeCard/params/common/WirableTextField.tsx";
+import { type EEP } from "@/ui/NodeCard/params/common/types.ts";
 import { SelectField } from "@/ui/components/SelectField/SelectField.tsx";
 import { TextField } from "@/ui/components/TextField/TextField.tsx";
 import { RangeField } from "@/ui/components/RangeField/RangeField.tsx";

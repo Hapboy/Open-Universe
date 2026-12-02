@@ -21,7 +21,7 @@ import {
 
 // Mirrors schemas/entities/schemas.ts's ENTITY_PARAM_SCHEMAS/DEFAULTS — single
 // lookup covering all 6 Gemini node types, used by GraphContext.tsx's
-// templateParams/createNode (defaults) and GeminiParams.tsx (schema, for
+// templateParams/createNode (defaults) and params/gemini/* (schema, for
 // RHF's resolver).
 export const GEMINI_PARAM_SCHEMAS: Partial<Record<NodeType, z.ZodObject<z.ZodRawShape>>> = {
     gemini_text: geminiTextParamsSchema,

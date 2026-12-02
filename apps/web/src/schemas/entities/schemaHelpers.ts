@@ -22,10 +22,10 @@ export const coordinatesSchema: z.ZodType<WGS84Coordinates> = z.object({
 export const coordinatesDefault: WGS84Coordinates = { lat: null, lon: null };
 
 // Identity fields every one of the 11 entity types has. `name` is genuinely
-// required (not just defaulted to "") — the same rule `shared.tsx`'s old
+// required (not just defaulted to "") — the same rule `usePresetDatabase.ts`'s old
 // `missingSaveFields` enforced by hand; it now lives on the schema so
 // "well-formed" and "saveable as a preset" are one concept instead of two
-// parallel checks (see usePresetDatabase in shared.tsx).
+// parallel checks (see usePresetDatabase.ts).
 export const entityIdentityShape = {
     presetId: z.string(),
     selectedItem: z.string(),
@@ -37,11 +37,11 @@ export const entityIdentityDefaults = { presetId: "", selectedItem: "", name: ""
 // real content (the stuff a prompt or a downstream node should see) with
 // editor bookkeeping, identity, and generation config — and it isn't a binary
 // local/shared split: `coverPhotoIndex` belongs in a preset (its card thumb is
-// `snap.photos[snap.coverPhotoIndex]`, see shared.tsx) but must never reach a
+// `snap.photos[snap.coverPhotoIndex]`, see usePresetDatabase.ts) but must never reach a
 // prompt. Unlisted keys are content, reaching everything; list a key here only
 // to take something away, so adding a param is a conscious decision with a
 // sane default. Read by `entityJsonPayload` (schemas.ts) and
-// `buildPresetSnapshot` (shared.tsx) — the two hand-rolled denylists this
+// `buildPresetSnapshot` (usePresetDatabase.ts) — the two hand-rolled denylists this
 // replaced.
 //
 // Deliberately not generalized past entity nodes: `gemini_*` nodes have no

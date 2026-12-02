@@ -3,7 +3,7 @@ import type { Edge } from "@xyflow/react";
 import type { GenerationHistoryState, NodeParams, NodeRef } from "@/types.ts";
 import { useNarrativeContext } from "@/store/contexts/NarrativeContext.tsx";
 import { useToastContext } from "@/store/contexts/ToastContext.tsx";
-import { useGenerationHistory } from "@/ui/hooks/useGenerationHistory.ts";
+import { useGenerationHistory } from "@/ui/NodeCard/hooks/useGenerationHistory.ts";
 import { useRequireAuth } from "@/ui/hooks/useRequireAuth.ts";
 import { generateSeed } from "@/core/seed.ts";
 import { putGeneratedBlob, resolveMediaRef } from "@/core/mediaRef.ts";

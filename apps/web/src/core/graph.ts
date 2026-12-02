@@ -44,7 +44,7 @@ export function edgeInput(
 // `multiOutputs` is the side channel for a node whose one run produced more
 // than one output (only Nano Banana today): a pin can carry exactly one
 // value, so `resolved` keeps the first image and the extras are stashed here
-// under the node's id for graphExecution.ts's persist step to fold into that
+// under the node's id for useGraphExecution.ts's persist step to fold into that
 // node's generation history. Optional — callers that don't care (none today,
 // but the graph functions are exported) just get single-value behavior.
 export type MultiOutputs = Map<string, string[]>;
@@ -241,7 +241,7 @@ export interface SceneOutput {
 // `.video` — see types.ts's `generation` doc comment), via the shared
 // `currentHistoryRef`, resolved from a media ref to a real URL. No separate
 // "confirmed pick" field: picking a slider position (via a new generation or
-// the media picker — see UtilParams.tsx's OutputParams) is the pick.
+// the media picker — see OutputParams.tsx) is the pick.
 function resolveSceneOutput(nodes: Node<NodeParams>[]): SceneOutput | null {
     const outNode = nodes.find((n) => n.data.nodeType === "output_scene");
     if (!outNode) return null;

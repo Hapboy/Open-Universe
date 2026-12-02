@@ -1,32 +1,33 @@
 import { useEffect, useRef } from "react";
 import { useUserContext } from "@/store/contexts/UserContext.tsx";
-import type { NodeParamsProps } from "@/ui/NodeCard/params/shared.tsx";
-import { PinterestParams } from "@/ui/NodeCard/params/PinterestParams/PinterestParams.tsx";
-import { SoulParams, CameraParams, SpeakParams } from "@/ui/NodeCard/params/HiggsFieldParams.tsx";
+import type { NodeParamsProps } from "@/ui/NodeCard/params/common/types.ts";
+import { PinterestParams } from "@/ui/NodeCard/params/pinterest/PinterestParams.tsx";
 import {
-    GeminiTextParams,
-    GeminiVisionParams,
-    GeminiImagenParams,
-    GeminiVeoParams,
-    GeminiNanoBananaParams,
-    GeminiLyriaParams,
-} from "@/ui/NodeCard/params/GeminiParams.tsx";
-import {
-    CharacterParams,
-    LocationParams,
-    MiseEnSceneParams,
-    BuildingParams,
-    ClothingParams,
-    ArtworkParams,
-    FurnitureParams,
-    MusicParams,
-    ScriptParams,
-    StoryboardParams,
-    TransportParams,
-} from "@/ui/NodeCard/params/EntityParams/EntityParams.tsx";
-import { OutputParams, TextParams } from "@/ui/NodeCard/params/UtilParams.tsx";
-import type { useOutputSceneGeneration } from "@/ui/hooks/useOutputSceneGeneration.ts";
-import type { useEntityPhotoGeneration } from "@/ui/hooks/useEntityPhotoGeneration.ts";
+    SoulParams,
+    CameraParams,
+    SpeakParams,
+} from "@/ui/NodeCard/params/higgsfield/HiggsfieldParams.tsx";
+import { GeminiTextParams } from "@/ui/NodeCard/params/gemini/GeminiTextParams.tsx";
+import { GeminiVisionParams } from "@/ui/NodeCard/params/gemini/GeminiVisionParams.tsx";
+import { GeminiImagenParams } from "@/ui/NodeCard/params/gemini/GeminiImagenParams.tsx";
+import { GeminiVeoParams } from "@/ui/NodeCard/params/gemini/GeminiVeoParams.tsx";
+import { GeminiNanoBananaParams } from "@/ui/NodeCard/params/gemini/GeminiNanoBananaParams.tsx";
+import { GeminiLyriaParams } from "@/ui/NodeCard/params/gemini/GeminiLyriaParams.tsx";
+import { CharacterParams } from "@/ui/NodeCard/params/entity/CharacterParams.tsx";
+import { LocationParams } from "@/ui/NodeCard/params/entity/LocationParams.tsx";
+import { MiseEnSceneParams } from "@/ui/NodeCard/params/entity/MiseEnSceneParams.tsx";
+import { BuildingParams } from "@/ui/NodeCard/params/entity/BuildingParams.tsx";
+import { ClothingParams } from "@/ui/NodeCard/params/entity/ClothingParams.tsx";
+import { ArtworkParams } from "@/ui/NodeCard/params/entity/ArtworkParams.tsx";
+import { FurnitureParams } from "@/ui/NodeCard/params/entity/FurnitureParams.tsx";
+import { MusicParams } from "@/ui/NodeCard/params/entity/MusicParams.tsx";
+import { ScriptParams } from "@/ui/NodeCard/params/entity/ScriptParams.tsx";
+import { StoryboardParams } from "@/ui/NodeCard/params/entity/StoryboardParams.tsx";
+import { TransportParams } from "@/ui/NodeCard/params/entity/TransportParams.tsx";
+import { OutputParams } from "@/ui/NodeCard/params/util/OutputParams.tsx";
+import { TextParams } from "@/ui/NodeCard/params/util/TextParams.tsx";
+import type { useOutputSceneGeneration } from "@/ui/NodeCard/hooks/useOutputSceneGeneration.ts";
+import type { useEntityPhotoGeneration } from "@/ui/NodeCard/hooks/useEntityPhotoGeneration.ts";
 import type { CharacterNodeParams } from "@/schemas/entities/character.schema.ts";
 import type { LocationNodeParams } from "@/schemas/entities/location.schema.ts";
 import type { MiseEnSceneNodeParams } from "@/schemas/entities/miseEnScene.schema.ts";

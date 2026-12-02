@@ -26,7 +26,7 @@ import type { EntityPhoto } from "@/schemas/entities/schemaHelpers.ts";
 
 // Single lookup covering all 11 entity node types — used by
 // GraphContext.tsx's templateParams/createNode (defaults) and by
-// EntityParams.tsx/shared.tsx's usePresetDatabase (schema, for RHF's
+// params/entity/* and usePresetDatabase.ts (schema, for RHF's
 // resolver and the save-as-preset validation check). Keeping both registries
 // here, one file, means adding a 12th entity type later can't forget one of
 // the two.
